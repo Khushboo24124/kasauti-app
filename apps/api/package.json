@@ -7,6 +7,14 @@
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": { "hono": "^4" },
-  "devDependencies": { "@cloudflare/workers-types": "^4", "typescript": "^5", "vitest": "^3", "wrangler": "^4" }
+  "dependencies": {
+    "hono": "^4",
+    "postgres": "^3.4.11"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4",
+    "typescript": "^5",
+    "vitest": "^3",
+    "wrangler": "^4"
+  }
 }
