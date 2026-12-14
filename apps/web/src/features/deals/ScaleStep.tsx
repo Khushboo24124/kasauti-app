@@ -62,19 +62,20 @@ export function ScaleStep({ deal, locked, onDone }: { deal: any; locked: boolean
     </div>
     {msg && <div className="err">{msg}</div>}
     {img && qr && <div className="stack">
-      <div className="small" style={{ color: "var(--fair)" }}>QR found. Tap: <b>{V.taps[pts.length] ?? "done"}</b></div>
-      <div style={{ position: "relative", maxWidth: 640 }}>
-        <img src={img.url} alt="piece on the scale" style={{ width: "100%", display: "block", cursor: "crosshair", borderRadius: 10 }}
+      <div className="small" style={{ color: "var(--fair)" }}>QR found and outlined in green. Now tap on the photo: <b>{V.taps[pts.length] ?? "all points marked"}</b> ({pts.length} of {V.taps.length})</div>
+      <div style={{ position: "relative", display: "inline-block", alignSelf: "flex-start", maxWidth: "100%" }}>
+        <img src={img.url} alt="piece on the scale" style={{ display: "block", maxWidth: "100%", maxHeight: "65vh", width: "auto", height: "auto", cursor: "crosshair", borderRadius: 10 }}
           onClick={e => { const r = (e.target as HTMLImageElement).getBoundingClientRect(); if (pts.length < V.taps.length) setPts([...pts, { x: (e.clientX - r.left) / r.width * img.w, y: (e.clientY - r.top) / r.height * img.h }]); }} />
-        <svg viewBox={`0 0 ${img.w} ${img.h}`} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
+        <svg viewBox={`0 0 ${img.w} ${img.h}`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
           <polygon points={["tl", "tr", "br", "bl"].map(k => `${qr.corners[k].x},${qr.corners[k].y}`).join(" ")} fill="none" stroke="#1FA855" strokeWidth={img.w / 200} />
-          {pts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={img.w / 120} fill={COLORS[Math.floor(i / 2)]} />)}
+          {pts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={img.w / 100} fill={COLORS[Math.floor(i / 2)]} stroke="#fff" strokeWidth={img.w / 400} />)}
           {[0, 2].map(i => pts[i + 1] && <line key={i} x1={pts[i].x} y1={pts[i].y} x2={pts[i + 1].x} y2={pts[i + 1].y} stroke={COLORS[i / 2]} strokeWidth={img.w / 300} />)}
         </svg>
       </div>
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn ghost sm" onClick={() => setPts([])}>Reset taps</button>
-        <button className="btn" disabled={pts.length < V.taps.length || busy} onClick={submit}>{busy ? "Checking the QR..." : "Verify scale and measure"}</button>
+      <div className="row wrap" style={{ gap: 8, alignItems: "center" }}>
+        <button className="btn ghost sm" disabled={!pts.length} onClick={() => setPts(pts.slice(0, -1))}>Undo last tap</button>
+        <button className="btn ghost sm" disabled={!pts.length} onClick={() => setPts([])}>Clear taps</button>
+        <button className="btn" disabled={pts.length < V.taps.length || busy} onClick={submit}>{busy ? "Checking the QR..." : pts.length < V.taps.length ? `Tap ${V.taps.length - pts.length} more point${V.taps.length - pts.length > 1 ? "s" : ""} on the photo` : "Verify scale and measure"}</button>
       </div>
     </div>}
   </div>;

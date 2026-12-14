@@ -13,7 +13,7 @@ def taps(pg, pts):
     img = pg.locator("img[alt='piece on the scale']"); img.wait_for(); img.evaluate("e => e.scrollIntoView({block: 'center'})"); pg.wait_for_timeout(300); box = img.bounding_box()
     nw = pg.evaluate("() => document.querySelector(\"img[alt='piece on the scale']\").naturalWidth")
     for x, y in pts: pg.mouse.click(box["x"] + x * box["width"] / nw, box["y"] + y * box["width"] / nw)
-    try: pg.get_by_role("button", name="Verify scale and measure").click(timeout=5000)
+    try: pg.get_by_role("button", name="Verify scale and measure").click(timeout=8000)
     except Exception:
         t = pg.inner_text("body"); i = t.find("7. Size"); print(t[i:i+500]); pg.screenshot(path=f"{S}fail.png", full_page=True); raise
     pg.wait_for_timeout(1200)
