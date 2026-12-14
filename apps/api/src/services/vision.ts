@@ -26,8 +26,14 @@ export const READERS: Record<string, { prompt: string; schema: Schema }> = {
     schema: S({ huid: "STRING", articleType: "STRING", purity: "STRING", grossWeightG: "NUMBER", hallmarkDate: "STRING", ahc: "STRING", jewellerReg: "STRING" }),
   },
   report: {
-    prompt: "This is a gold purity test report from a lab, or the result screen or printout of a karat meter (XRF). Read the gold purity as a percentage (like 91.65), the report or test number, the lab or machine name, and the date (YYYY-MM-DD).",
-    schema: S({ purityPct: "NUMBER", reportNo: "STRING", lab: "STRING", date: "STRING" }),
+    prompt: "This is a gold purity test report from a lab or testing shop (it may be photographed sideways or upside down), or the result screen of a karat meter (XRF). Read: the lab or machine name, its address, the serial or report number, the test date (YYYY-MM-DD) and time, the customer name written on it, the sample type (for example RAWA, DHELA, ornament), the sample weight in grams, the gold purity as a percentage (for example 74.62), the karat shown (for example 17.91), the fine gold weight in grams, and every other metal listed with its percentage. Copy numbers exactly as printed; use null for anything not printed.",
+    schema: {
+      type: "OBJECT",
+      properties: {
+        ...Object.fromEntries(Object.entries({ lab: "STRING", address: "STRING", reportNo: "STRING", date: "STRING", time: "STRING", customerName: "STRING", sampleType: "STRING", sampleWeightG: "NUMBER", purityPct: "NUMBER", karat: "NUMBER", fineG: "NUMBER" }).map(([k, t]) => [k, { type: t, nullable: true }])),
+        elements: { type: "ARRAY", nullable: true, items: { type: "OBJECT", properties: { name: { type: "STRING" }, pct: { type: "NUMBER" } } } },
+      },
+    },
   },
 };
 
