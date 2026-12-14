@@ -25,8 +25,8 @@ export function Home() {
     <div className="page">
       {settings?.shop.isDemo && <div className="demo-banner">Demo shop: sample data. Readings from demo buttons are marked SIMULATED everywhere.</div>}
       {settings && <div className="stats">
-        <div className="stat"><span>Selling rate (24K)</span><b>{settings.rates.sell24 ? inr(settings.rates.sell24, 0) : "Not set"}</b></div>
-        <div className="stat"><span>Buying rate (24K)</span><b>{settings.rates.buy24 ? inr(settings.rates.buy24, 0) : "Not set"}</b></div>
+        {settings.rates.karats.filter((k: any) => ["9990", "9160", "7500"].includes(k.bp)).map((k: any) =>
+          <div key={k.bp} className="stat"><span>{k.karat} buy / sell</span><b style={{ fontSize: 16 }}>{k.buy ? `${inr(k.buy, 0)} / ${inr(k.sell, 0)}` : "Not set"}</b></div>)}
         <div className="stat"><span>Rates set</span><b style={{ fontSize: 15 }}>{settings.rates.setAt ? when(settings.rates.setAt) : <a href="/settings" onClick={e => { e.preventDefault(); go("/settings"); }}>Set today's rates</a>}</b></div>
       </div>}
       <div className="card">

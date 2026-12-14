@@ -4,17 +4,17 @@ import { useState } from "react";
 import { shopApi } from "../../lib/session";
 import { Msg } from "../../components/ui";
 
-const WHAT: Record<string, string> = { otp1: "first OTP", otp2: "final OTP", release: "release OTP" };
-export function OtpBox({ deal, purpose, ready, setData }: { deal: any; purpose: "otp1" | "otp2" | "release"; ready: boolean; setData: (d: any) => void }) {
+const WHAT: Record<string, string> = { otp1: "consent-to-test OTP", melt: "consent-to-melt OTP", otp2: "final OTP", release: "release OTP" };
+export function OtpBox({ deal, purpose, ready, setData, articleIds }: { deal: any; purpose: "otp1" | "melt" | "otp2" | "release"; ready: boolean; setData: (d: any) => void; articleIds?: string[] }) {
   const [sent, setSent] = useState<any>(null);
   const [otp, setOtp] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const waiting = deal.otpPurpose === purpose;
+  const waiting = deal.otpPurpose === purpose && (purpose !== "melt" || (deal.data.pendingMelt ?? []).join() === (articleIds ?? []).join());
   const send = async () => {
     setBusy(true); setMsg(null);
     try {
-      const r = await shopApi<any>(`/shop/deals/${deal.id}/otp`, { body: { purpose } }); setSent(r);
+      const r = await shopApi<any>(`/shop/deals/${deal.id}/otp`, { body: { purpose, articleIds } }); setSent(r);
       setData(await shopApi(`/shop/deals/${deal.id}`));
     } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
   };

@@ -16,29 +16,30 @@ export async function compress(f: File | Blob, max = 1600): Promise<string> {
   return c.toDataURL("image/jpeg", 0.85);
 }
 
-/** Demo shop only: a placeholder "photo" that says plainly it is SIMULATED. */
+let demoN = 0;
+/** Demo shop only: a placeholder "photo" that says plainly it is SIMULATED (each one different, since the same photo cannot be uploaded twice). */
 export function demoImage(label: string): string {
   const c = document.createElement("canvas"); c.width = 640; c.height = 400; const x = c.getContext("2d")!;
   x.fillStyle = "#F6E8C6"; x.fillRect(0, 0, 640, 400);
   x.strokeStyle = "#C98A00"; x.setLineDash([12, 8]); x.lineWidth = 4; x.strokeRect(12, 12, 616, 376);
   x.fillStyle = "#5B1A1A"; x.font = "bold 34px sans-serif"; x.fillText("SIMULATED", 36, 80);
   x.font = "22px sans-serif"; x.fillText("Demo placeholder, not a real photo", 36, 124); x.fillText(label, 36, 168);
+  x.font = "14px sans-serif"; x.fillText(`${new Date().toLocaleString("en-IN")} #${++demoN}`, 36, 360);
   return c.toDataURL("image/jpeg", 0.8);
 }
-export const demoClip = (mime: string) => `data:${mime};base64,${btoa("SIMULATED demo clip")}`;
+export const demoClip = (mime: string) => `data:${mime};base64,${btoa(`SIMULATED demo clip ${Date.now()} ${++demoN}`)}`;
 
-/** Demo shop only: draws a printed scale sheet with a real QR issued to the demo shop, plus a ring, as a "photo". */
-export async function demoScalePhoto(qr: string, qrMm: number, view: "top" | "side"): Promise<string> {
-  const px = 12;
-  const c = document.createElement("canvas"); c.width = 110 * px; c.height = 70 * px; const x = c.getContext("2d")!;
-  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
-  const q = document.createElement("canvas"); await QRCode.toCanvas(q, qr, { margin: 0, width: qrMm * px });
-  x.drawImage(q, 6 * px, 6 * px, qrMm * px, qrMm * px);
-  x.strokeStyle = "#000"; x.lineWidth = 1;
-  for (let mm = 0; mm <= 100; mm++) { x.beginPath(); x.moveTo((5 + mm) * px, 66 * px); x.lineTo((5 + mm) * px, (66 - (mm % 10 ? 2 : 4)) * px); x.stroke(); }
-  x.fillStyle = "#C9A227";
-  if (view === "top") { x.strokeStyle = "#C9A227"; x.lineWidth = 2.2 * px; x.beginPath(); x.ellipse(70 * px, 28 * px, 10 * px, 10 * px, 0, 0, Math.PI * 2); x.stroke(); }
-  else x.fillRect(59 * px, 20 * px, 22 * px, 2.5 * px);
-  x.fillStyle = "#8A0000"; x.font = `bold ${3 * px}px sans-serif`; x.fillText(`SIMULATED demo photo (${view === "top" ? "from above" : "from the side"})`, 40 * px, 52 * px);
+/** Demo shop only: the printed A4 mat with a piece on it, drawn as a "photo" (6 px per mm), labelled SIMULATED. */
+export async function demoMatPhoto(mat: { qrs: Record<string, string>; id: string; shopName: string; expiresAt: string }, view: "lw" | "height" | "view"): Promise<string> {
+  const { matSvg } = await import("./mat");
+  const px = 6, c = document.createElement("canvas"); c.width = 210 * px; c.height = 297 * px;
+  const x = c.getContext("2d")!;
+  const img = new Image();
+  await new Promise<void>(r => { img.onload = () => r(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(matSvg(mat)); });
+  x.drawImage(img, 0, 0, c.width, c.height);
+  x.strokeStyle = "#C9A227"; x.fillStyle = "#C9A227";
+  if (view === "height") x.fillRect(80 * px, 120 * px, 50 * px, 3 * px);          // piece on its side: 50 x 3 mm
+  else { x.lineWidth = 3 * px; x.beginPath(); x.ellipse(105 * px, 150 * px, 30 * px, 30 * px, 0, 0, Math.PI * 2); x.stroke(); } // bangle 60 mm across
+  x.fillStyle = "#8A0000"; x.font = `bold ${5 * px}px sans-serif`; x.fillText(`SIMULATED demo photo ${++demoN}`, 40 * px, 235 * px);
   return c.toDataURL("image/jpeg", 0.92);
 }

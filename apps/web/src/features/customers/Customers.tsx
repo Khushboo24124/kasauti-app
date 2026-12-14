@@ -78,7 +78,7 @@ function ExchangeDeals() {
 
 export function DealRow({ d }: { d: any }) {
   return <div className="list-item" onClick={() => go(`/deals/${d.id}`)}>
-    <div><b>{d.customer ?? MODE_LABEL[d.mode]}</b><div className="tiny muted">{MODE_LABEL[d.mode]} · {d.item}{d.huid ? ` · HUID ${d.huid}` : ""} · {when(d.createdAt ?? d.created_at)} · {d.id}</div></div>
+    <div><b>{d.customer ?? MODE_LABEL[d.mode]}</b><div className="tiny muted">{MODE_LABEL[d.mode]} · {d.item}{d.articles > 1 ? ` (${d.articles} pieces)` : ""}{d.huid ? ` · HUID ${d.huid}` : ""} · {when(d.createdAt ?? d.created_at)} · {d.id}</div></div>
     <div style={{ textAlign: "right" }}><span className={statusBadge(d.status, d.paused)}>{d.paused ? "Paused by co-pilot" : STATUS_LABEL[d.status]}</span>{d.amount && <div className="tiny">{inr(d.amount)}</div>}</div>
   </div>;
 }

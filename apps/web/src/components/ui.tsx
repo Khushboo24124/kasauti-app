@@ -37,9 +37,9 @@ export function VoiceNote({ disabled, onData }: { disabled?: boolean; onData: (d
 }
 
 export type FileRef = { id: string; kind: string; mime: string; url: string; at: string; meta?: any };
-const KIND: Record<string, string> = { photo: "Piece", video: "Video", scale: "QR scale", weight: "Weight", less: "Stones / dirt", bill: "Old bill", bis: "BIS CARE", report: "Test report", machine_video: "Machine video", test_photo: "Test photo", voice: "Voice note", after: "Weight after test", release_weight: "Weight at release", release_photo: "Release photo", melt: "Melting", id_doc: "ID document", out_weight: "Weight out", out_photo: "Photo out", back_weight: "Weight back", back_photo: "Photo back", melt_weight: "Melted weight", melt_report: "Melt report" };
-export function Gallery({ files, only }: { files: FileRef[]; only?: string[] }) {
-  const list = only ? files.filter(f => only.includes(f.kind)) : files;
+const KIND: Record<string, string> = { photo: "Piece", video: "Video", scale: "On the mat", view: "Mat, other angle", weight: "Weight", less: "Stones / dirt", bill: "Old bill", bis: "BIS CARE", report: "Test report", machine_video: "Machine video", test_photo: "Test photo", voice: "Voice note", after: "Weight after test", release_weight: "Weight at release", release_photo: "Release photo", melt: "Melting", id_doc: "ID document", out_weight: "Weight out", out_photo: "Photo out", back_weight: "Weight back", back_photo: "Photo back", melt_weight: "Melted weight", melt_report: "Melt report" };
+export function Gallery({ files, only, article, onRemove }: { files: FileRef[]; only?: string[]; article?: string; onRemove?: (f: FileRef) => void }) {
+  const list = files.filter(f => (!only || only.includes(f.kind)) && (!article || f.meta?.articleId === article));
   if (!list.length) return null;
   return <div className="row wrap" style={{ gap: 8 }}>
     {list.map(f => <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="card flat" style={{ padding: 6, width: 112, textDecoration: "none", color: "inherit" }}>
@@ -47,6 +47,8 @@ export function Gallery({ files, only }: { files: FileRef[]; only?: string[] }) 
         : f.mime.startsWith("audio/") ? <audio src={f.url} controls style={{ width: "100%" }} />
         : <div className="center tiny" style={{ height: 76, display: "grid", placeItems: "center", background: "#F4EDE2", borderRadius: 8 }}>{f.mime.startsWith("video/") ? "Video" : "File"}</div>}
       <div className="tiny">{KIND[f.kind] ?? f.kind}{f.meta?.simulated ? " · SIMULATED" : ""}</div>
+      {onRemove && <button className="btn sm ghost" style={{ marginTop: 4, width: "100%", padding: "2px 4px", fontSize: 12 }}
+        onClick={e => { e.preventDefault(); e.stopPropagation(); if (confirm("Remove this upload? It stays in the timeline as removed.")) onRemove(f); }}>Remove</button>}
     </a>)}
   </div>;
 }

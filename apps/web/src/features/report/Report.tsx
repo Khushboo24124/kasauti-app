@@ -28,14 +28,14 @@ export function Report({ id }: { id: string }) {
   if (!r) return <div className="app"><Header sub="Kasauti report" /><div className="page muted">Loading...</div></div>;
   const D = r.data;
   const sim = D.simulated?.length > 0;
-  const waiting = r.otpPurpose === "otp1" || r.otpPurpose === "otp2";
+  const waiting = ["otp1", "otp2", "melt"].includes(r.otpPurpose);
   const done = ["approved", "closed", "pledged", "released"].includes(r.status);
   return <div className="app wide">
     <Header sub="Kasauti handshake report" />
     <div className="page">
       {(r.shop.isDemo || sim) && <div className="sim-banner">{r.shop.isDemo ? "Demo shop. " : ""}{sim ? `SIMULATED readings: ${D.simulated.join(", ")}. This is a demo record, not a real result.` : ""}</div>}
       <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-        <div><h2 className="serif" style={{ marginBottom: 2 }}>{MODE_LABEL[r.mode]} · {D.itemKind}</h2>
+        <div><h2 className="serif" style={{ marginBottom: 2 }}>{MODE_LABEL[r.mode]} · {(D.articles ?? []).length} piece{(D.articles ?? []).length === 1 ? "" : "s"}</h2>
           <div className="small muted">{r.shop.name}, {r.shop.city}{r.shop.gstin ? ` · GSTIN ${r.shop.gstin}` : ""}{r.shop.bisReg ? ` · BIS reg ${r.shop.bisReg}` : ""}</div>
           <div className="small muted">Customer {r.customer.name} ({r.customer.phone}){r.customer.idDoc ? ` · ${r.customer.idDoc.type.toUpperCase()} ending ${r.customer.idDoc.last4}` : ""}{r.copilot ? ` · family co-pilot ${r.copilot.name}` : ""}</div>
           <div className="tiny muted">Record {r.id} · started {when(r.createdAt)}</div></div>
@@ -45,26 +45,31 @@ export function Report({ id }: { id: string }) {
 
       {r.role === "copilot" && !["closed", "released", "stopped"].includes(r.status) && <div className="card stack" style={{ borderColor: "var(--gold)" }}>
         <h3 style={{ margin: 0 }}>You are the family co-pilot</h3>
-        <div className="small">{r.paused ? "You paused this deal. Resume it when you are satisfied." : waiting ? `The shop is waiting for the ${r.otpPurpose === "otp1" ? "first approval (before the purity test)" : "final approval (result and calculation)"}. Check the details below.` : done ? "This deal is approved." : "Nothing is waiting for approval right now. You can still pause the deal."}</div>
+        <div className="small">{r.paused ? "You paused this deal. Resume it when you are satisfied." : waiting ? `The shop is waiting for ${r.otpPurpose === "otp1" ? "the consent to test" : r.otpPurpose === "melt" ? "the consent to melt (melting cannot be undone)" : "the final consent (result and calculation)"}. Check the details below.` : done ? "This deal is approved." : "Nothing is waiting for approval right now. You can still pause the deal."}</div>
         <input className="in" placeholder="Note to the shop (optional)" value={note} onChange={e => setNote(e.target.value)} />
         <div className="row wrap" style={{ gap: 8 }}>
           {r.paused ? <button className="btn" onClick={() => act("resume")}>Resume</button> : <button className="btn ghost" onClick={() => act("pause")}>Pause the deal</button>}
-          {waiting && !r.paused && <button className="btn green" onClick={() => act("approve")}>Approve {r.otpPurpose === "otp1" ? "first step" : "final result"}</button>}
+          {waiting && !r.paused && <button className="btn green" onClick={() => act("approve")}>Approve {r.otpPurpose === "otp1" ? "testing" : r.otpPurpose === "melt" ? "melting" : "final result"}</button>}
         </div>
         {msg && <Msg text={msg.text} bad={msg.bad} />}
       </div>}
 
       <div className="card stack">
         <h3 style={{ margin: 0 }}>What was recorded</h3>
-        {D.bill && <div className="small">Old bill: {D.bill.shop ?? "?"} · {D.bill.date ?? "?"} · claims {D.bill.karat ?? "?"} <span className="tiny muted">({D.bill.source})</span></div>}
-        {D.estimate && <div className="small">Rough estimate before testing: {inr(D.estimate.low)} to {inr(D.estimate.high)} <span className="tiny muted">(unverified)</span></div>}
-        {D.huid && <div className="small">HUID {D.huid.huid}: {D.huid.purity}, {D.huid.grossWeightG} g, hallmarked {D.huid.hallmarkDate} {D.huid.checks.map((c: any) => <span key={c.text} style={{ color: c.ok ? "var(--fair)" : "var(--unfair)" }}> · {c.text}</span>)} <span className="tiny muted">({D.huid.source})</span></div>}
-        {D.weight && <div className="small">Weight {(Number(D.weight.grossMg) / 1000).toFixed(3)} g{D.weight.lessMg ? `, less ${(Number(D.weight.lessMg) / 1000).toFixed(3)} g stones / dirt` : ""} <span className="tiny muted">({D.weight.weightSource})</span></div>}
-        {D.size && <div className="small">Size on the Kasauti QR scale: {Object.entries(D.size.mm).map(([a, b]) => `${a} ${b} mm`).join(", ")}</div>}
-        {D.test && <div className="small">Purity {(Number(D.test.purityBp) / 100).toFixed(2)}% by {D.test.method === "self" ? `the jeweller's own test (${D.test.technique})` : D.test.method === "simulated" ? "SIMULATED reading" : D.test.measuredBy}{D.test.reportNo ? `, report ${D.test.reportNo}` : ""}{D.test.lab ? `, ${D.test.lab}` : ""}{D.test.note && <div className="tiny" style={{ color: "#8A5A00" }}>{D.test.note}</div>}</div>}
-        {D.afterCheck && <div className="small">Weighed again after the lab: {D.afterCheck.grams} g ({D.afterCheck.diffMg} g difference){D.afterCheck.ok ? "" : ": did not match"}</div>}
-        {D.otp1At && <div className="small">First approval {when(D.otp1At)} by the {D.otp1By === "copilot" ? "family co-pilot" : "customer (OTP)"}</div>}
-        {D.otp2At && <div className="small">Final approval {when(D.otp2At)} by the {D.otp2By === "copilot" ? "family co-pilot" : "customer (OTP)"}</div>}
+        {(D.articles ?? []).map((a: any) => <div key={a.id} className="stack" style={{ gap: 2, borderBottom: "1px dashed #E5D9C3", paddingBottom: 6 }}>
+          <b className="small">{a.label}</b>
+          {a.bill && <div className="small">Old bill: {a.bill.shop ?? "?"} · {a.bill.date ?? "?"} · claims {a.bill.karat ?? "?"} <span className="tiny muted">({a.bill.source})</span></div>}
+          {a.huid && <div className="small">HUID {a.huid.huid}: {a.huid.purity}, {a.huid.grossWeightG} g, hallmarked {a.huid.hallmarkDate} {a.huid.checks.map((c: any) => <span key={c.text} style={{ color: c.ok ? "var(--fair)" : "var(--unfair)" }}> · {c.text}</span>)} <span className="tiny muted">({a.huid.source})</span></div>}
+          {a.weight?.grossMg && <div className="small">Weight {(Number(a.weight.grossMg) / 1000).toFixed(3)} g{a.weight.lessMg ? `, less ${(Number(a.weight.lessMg) / 1000).toFixed(3)} g stones / dirt` : ""} <span className="tiny muted">({a.weight.weightSource})</span></div>}
+          {a.size?.mm && <div className="small">Size on the Kasauti mat: {Object.entries(a.size.mm).map(([k, v]) => `${k} ${v} mm`).join(", ")}</div>}
+          {a.test && <div className="small">Purity {(Number(a.test.purityBp) / 100).toFixed(2)}% by {a.test.method === "self" ? `the jeweller's own test (${a.test.technique})` : a.test.method === "simulated" ? "SIMULATED reading" : a.test.measuredBy}{a.test.reportNo ? `, report ${a.test.reportNo}` : ""}{a.test.lab ? `, ${a.test.lab}` : ""}{a.test.sampleType ? `, sample ${a.test.sampleType}` : ""}
+            {a.test.note && <div className="tiny" style={{ color: "#8A5A00" }}>{a.test.note}</div>}
+            {a.test.checks?.map((c: any) => <div key={c.text} className="tiny" style={{ color: c.ok ? "var(--fair)" : "var(--unfair)" }}>{c.text}</div>)}</div>}
+          {a.afterCheck && <div className="small">Weighed again after the lab: {a.afterCheck.grams} g ({a.afterCheck.diffMg} g difference){a.afterCheck.ok ? "" : ": did not match"}</div>}
+        </div>)}
+        {D.otp1At && <div className="small">Consent to test {when(D.otp1At)} by the {D.otp1By === "copilot" ? "family co-pilot" : "customer (OTP)"}</div>}
+        {(D.meltConsents ?? []).map((m: any, i: number) => <div key={i} className="small">Consent to melt {m.articleIds.map((x: string) => D.articles.find((a: any) => a.id === x)?.label ?? x).join(", ")} {when(m.at)} by the {m.by === "copilot" ? "family co-pilot" : "customer (OTP)"}</div>)}
+        {D.otp2At && <div className="small">Final consent {when(D.otp2At)} by the {D.otp2By === "copilot" ? "family co-pilot" : "customer (OTP)"}</div>}
         {r.loan && <div className="small">Loan {r.loan.status}, due {new Date(r.loan.dueAt).toLocaleDateString("en-IN")}</div>}
       </div>
       {!r.result && <div className="card stack"><h3 style={{ margin: 0 }}>Steps so far</h3><Checklist items={[...r.checklist.otp1, ...r.checklist.otp2]} /></div>}

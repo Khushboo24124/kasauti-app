@@ -34,14 +34,14 @@ export function Profile({ id }: { id: string }) {
           {c.idDoc ? <div className="small">
             {c.idDoc.type.toUpperCase()} ending {c.idDoc.last4 ?? "?"} · born {c.idDoc.dob} · age {c.idDoc.age}
             {c.idDoc.minor && <div className="err">Under 18: old gold cannot be bought from, or pledged by, this customer.</div>}
-          </div> : <div className="small muted">Not on file. Optional for an exchange; required for an old gold sale and a gold loan.</div>}
+          </div> : <div className="small" style={{ color: "var(--unfair)" }}>Not on file. Required for every deal: sale, exchange and gold loan.</div>}
           <div className="tiny muted">Only the date of birth and the last 4 digits are kept as text. The photo is stored privately as evidence.</div>
           <div className="row wrap" style={{ gap: 8 }}>
             <Pick label={c.idDoc ? "Replace ID photo" : "Photo of ID"} disabled={busy} onData={u => idDoc(u)} />
             {shop?.isDemo && <button className="btn sm ghost" disabled={busy} onClick={() => idDoc(demoImage("ID card"), true)}>Demo: SIMULATED ID reading</button>}
           </div>
           <Msg text={msg} bad />
-          <Gallery files={c.files} />
+          <Gallery files={c.files} onRemove={async f => { setMsg(null); try { setData(await shopApi(`/shop/customers/${id}/files/${f.id}/remove`, { body: {} })); } catch (e: any) { setMsg(e.message); } }} />
         </div>
 
         <div className="card stack">
@@ -74,7 +74,7 @@ function NewDeal({ customer, mode }: { customer: any; mode: "sell" | "exchange" 
   const [f, setF] = useState({ itemKind: "bangle", otpChannel: "whatsapp", loanMonths: "6" });
   const [cp, setCp] = useState({ on: false, name: "", phone: "", relation: "" });
   const [e, setE] = useState<{ text: string; field?: string } | null>(null);
-  const docsNeeded = mode !== "exchange";
+  const docsNeeded = mode === "pledge";
   const start = async () => {
     setE(null);
     try {
@@ -83,7 +83,8 @@ function NewDeal({ customer, mode }: { customer: any; mode: "sell" | "exchange" 
     } catch (x: any) { setE({ text: x.message, field: x.field }); }
   };
   return <div className="stack">
-    {docsNeeded && !customer.idDoc && <div className="sim-banner">{MODE_LABEL[mode]} needs the customer's Aadhaar / PAN and the old bill. Add the ID above; the bill is read inside the deal.</div>}
+    {!customer.idDoc && <div className="sim-banner">Add the customer's Aadhaar / PAN above first: it is required for every deal.</div>}
+    {docsNeeded && <div className="tiny muted">A gold loan also needs the old bill of each piece; it is read inside the deal.</div>}
     <div className="grid3">
       <Field label="Item"><select className="in" value={f.itemKind} onChange={x => setF({ ...f, itemKind: x.target.value })}>{KINDS.map(k => <option key={k}>{k}</option>)}</select></Field>
       <Field label="Send OTPs by"><select className="in" value={f.otpChannel} onChange={x => setF({ ...f, otpChannel: x.target.value })}><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option></select></Field>
@@ -101,6 +102,7 @@ function NewDeal({ customer, mode }: { customer: any; mode: "sell" | "exchange" 
       </div>
     </div> : <div className="tiny muted">Customer only: OTPs and the final report go to the customer.</div>}
     {e && !["copilotName", "copilotPhone"].includes(e.field ?? "") && <Msg text={e.text} bad />}
-    <button className="btn gold" onClick={start}>Start {MODE_LABEL[mode].toLowerCase()}</button>
+    <div className="tiny muted">More pieces can be added inside the deal, before the consent to test.</div>
+    <button className="btn gold" disabled={!customer.idDoc} onClick={start}>Start {MODE_LABEL[mode].toLowerCase()}</button>
   </div>;
 }
