@@ -2,3 +2,16 @@ name = "kasauti-app-api"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
+
+# Local development: `npm run dev:api` (this block) with the web app on Vite at localhost:5173.
+
+# Deployed prototype: one Worker serves the web app and the API at one address.
+# Deploy with `npm run deploy` from the project folder. Secrets are set once with `npx wrangler secret put NAME --env production`.
+[env.production]
+name = "kasauti-app"
+vars = { GEMINI_MODEL = "gemini-3.8-flash" }
+
+[env.production.assets]
+directory = "../web/dist"
+not_found_handling = "single-page-application"   # /customers, /deals/..., /d/... all open the app
+run_worker_first = ["/api/*"]                      # API requests go to the Worker, everything else to the files
