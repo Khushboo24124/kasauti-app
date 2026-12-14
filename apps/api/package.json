@@ -1,0 +1,12 @@
+{
+  "name": "@kasauti/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": { "hono": "^4" },
+  "devDependencies": { "@cloudflare/workers-types": "^4", "typescript": "^5", "vitest": "^3", "wrangler": "^4" }
+}
