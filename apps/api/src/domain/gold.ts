@@ -1,5 +1,5 @@
 // Gold facts used across the app.
-import { divRound } from "./units";
+import { abs, divRound } from "./units";
 
 /** BIS hallmark grades (fineness in basis points) and their karat names. */
 export const GRADES: Record<string, string> = { "9990": "24K", "9950": "24K", "9580": "23K", "9160": "22K", "8330": "20K", "7500": "18K", "5850": "14K" };
@@ -25,3 +25,26 @@ export function karatToBp(text: unknown): bigint | null {
   const named: Record<number, bigint> = { 24: 9990n, 23: 9580n, 22: 9160n, 20: 8330n, 18: 7500n, 14: 5850n };
   return named[k] ?? BigInt(Math.round((k / 24) * 10000));
 }
+
+// ---------- a rate for every karat ----------
+/** The karats the shop sets a buying and selling rate for (purity in basis points). */
+export const KARATS = ["9990", "9160", "8330", "7500", "5850"] as const;
+export type KaratRates = Record<string, { buy: string; sell: string }>;
+
+/**
+ * Rate per gram for any purity from the shop's karat table.
+ * A standard karat uses its own rate. Any other purity (e.g. a lab result of 74.62%) uses the nearest karat's rate,
+ * scaled by purity: rate(k) x purity / purity(k). The basis is shown on the report.
+ */
+export function rateAt(table: KaratRates, side: "buy" | "sell", purityBp: bigint): { rate: bigint; basis: string } {
+  const exact = table[purityBp.toString()];
+  if (exact) return { rate: BigInt(exact[side]), basis: `${GRADES[purityBp.toString()]} ${side === "buy" ? "buying" : "selling"} rate` };
+  let best = KARATS[0] as string;
+  for (const k of KARATS) if (table[k] && abs(BigInt(k) - purityBp) < abs(BigInt(best) - purityBp)) best = k;
+  const rate = divRound(BigInt(table[best][side]) * purityBp, BigInt(best));
+  return { rate, basis: `${GRADES[best]} ${side === "buy" ? "buying" : "selling"} rate scaled to this purity` };
+}
+
+/** Fill a karat table from 24K rates (used once, as a starting point the jeweller then edits). */
+export const tableFrom24 = (buy24: bigint, sell24: bigint): KaratRates =>
+  Object.fromEntries(KARATS.map(k => [k, { buy: rateFor(buy24, BigInt(k)).toString(), sell: rateFor(sell24, BigInt(k)).toString() }]));

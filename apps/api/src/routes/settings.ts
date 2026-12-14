@@ -3,12 +3,20 @@ import { Hono } from "hono";
 import type { AppEnv, Shop } from "../env";
 import { HttpError, text } from "../lib/http";
 import { bp, paise, fmtBp, fmtPaise, parseDec } from "../domain/units";
+import { GRADES, KARATS, tableFrom24, type KaratRates } from "../domain/gold";
+
+/** The shop's karat table; a shop that only set 24K rates gets them scaled as a starting point. */
+export const karatTable = (s: Shop): KaratRates | null => s.karat_rates ?? (s.buy_rate24_paise != null && s.sell_rate24_paise != null ? tableFrom24(BigInt(s.buy_rate24_paise), BigInt(s.sell_rate24_paise)) : null);
 
 export const settings = new Hono<AppEnv>();
 
 const view = (s: Shop) => ({
   shop: { name: s.name, ownerName: s.owner_name, phone: s.phone, city: s.city, gstin: s.gstin, bisReg: s.bis_reg, isDemo: s.is_demo },
-  rates: { sell24: s.sell_rate24_paise != null ? fmtPaise(s.sell_rate24_paise) : null, buy24: s.buy_rate24_paise != null ? fmtPaise(s.buy_rate24_paise) : null, setAt: s.rate_set_at },
+  rates: {
+    sell24: s.sell_rate24_paise != null ? fmtPaise(s.sell_rate24_paise) : null, buy24: s.buy_rate24_paise != null ? fmtPaise(s.buy_rate24_paise) : null, setAt: s.rate_set_at,
+    karats: KARATS.map(k => { const t = karatTable(s)?.[k]; return { bp: k, karat: GRADES[k], buy: t ? fmtPaise(BigInt(t.buy)) : null, sell: t ? fmtPaise(BigInt(t.sell)) : null }; }),
+    perKaratSet: !!s.karat_rates,
+  },
   terms: {
     meltLossMgPerG: s.melt_loss_mg_per_g, refiningPct: fmtBp(BigInt(s.refining_bp)), marginPct: fmtBp(BigInt(s.margin_bp)),
     makingPct: fmtBp(BigInt(s.making_bp)), ltvPct: fmtBp(BigInt(s.ltv_bp)), interestPctMonth: fmtBp(BigInt(s.interest_bp_month)),
@@ -17,12 +25,22 @@ const view = (s: Shop) => ({
 
 settings.get("/", c => c.json(view(c.get("shop"))));
 
+// A buying and a selling rate for every karat, per gram.
 settings.put("/rates", async c => {
   const b = await c.req.json().catch(() => ({}));
-  const sell = paise(b.sell24, "sell24", { min: 100000n, max: 10_000_000n });
-  const buy = paise(b.buy24, "buy24", { min: 100000n, max: 10_000_000n });
-  if (buy > sell) throw new HttpError(400, "buying rate cannot be above the selling rate", "buy24");
-  const [s] = await c.get("sql")`update shops set sell_rate24_paise = ${sell}, buy_rate24_paise = ${buy}, rate_set_at = now() where id = ${c.get("shop").id} returning *`;
+  const table: KaratRates = {};
+  for (const k of KARATS) {
+    const r = b.karats?.[k] ?? {};
+    const sell = paise(r.sell, `sell${k}`, { min: 100000n, max: 10_000_000n });
+    const buy = paise(r.buy, `buy${k}`, { min: 100000n, max: 10_000_000n });
+    if (buy > sell) throw new HttpError(400, `${GRADES[k]}: buying rate cannot be above the selling rate`, `buy${k}`);
+    table[k] = { buy: buy.toString(), sell: sell.toString() };
+  }
+  for (let i = 1; i < KARATS.length; i++) {
+    if (BigInt(table[KARATS[i]].sell) > BigInt(table[KARATS[i - 1]].sell)) throw new HttpError(400, `${GRADES[KARATS[i]]} cannot cost more than ${GRADES[KARATS[i - 1]]}`, `sell${KARATS[i]}`);
+  }
+  const [s] = await c.get("sql")`update shops set karat_rates = ${c.get("sql").json(table)}, sell_rate24_paise = ${table["9990"].sell}, buy_rate24_paise = ${table["9990"].buy}, rate_set_at = now()
+    where id = ${c.get("shop").id} returning *`;
   return c.json(view(s as Shop));
 });
 

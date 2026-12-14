@@ -2,7 +2,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { HttpError, PHONE_RE, cleanPhone, text } from "../lib/http";
-import { saveFile, filesOf, logEvent } from "../lib/evidence";
+import { removeFile, saveFile, filesOf, logEvent } from "../lib/evidence";
 import { readPhoto } from "../services/vision";
 import { ageOn } from "../domain/people";
 import { fmtPaise } from "../domain/units";
@@ -84,5 +84,19 @@ customers.post("/:id/id-document", async c => {
   const last4 = String(r.last4 ?? "").replace(/\s/g, "").slice(-4) || null;
   await sql`update customers set id_doc_type = ${type}, id_last4 = ${last4}, dob = ${r.dob} where id = ${id}`;
   await logEvent(sql, shop.id, { type: "customer", id }, "jeweller", "id-document", `${type} ending ${last4 ?? "?"}${simulate ? " (SIMULATED reading)" : ""}`);
+  return c.json(await profile(c, id));
+});
+
+// Remove a wrong ID photo. The details read from it are cleared; the removal is written to the timeline.
+customers.post("/:id/files/:fileId/remove", async c => {
+  const sql = c.get("sql"), shop = c.get("shop"), id = c.req.param("id");
+  const [cu] = await sql`select id from customers where id = ${id} and shop_id = ${shop.id}`;
+  if (!cu) throw new HttpError(404, "customer not found");
+  const f = await removeFile(sql, { type: "customer", id }, c.req.param("fileId"), "removed by jeweller");
+  if (f.kind === "id_doc") {
+    const [left] = await sql`select id from files where owner_type = 'customer' and owner_id = ${id} and kind = 'id_doc' and deleted_at is null limit 1`;
+    if (!left) await sql`update customers set id_doc_type = null, id_last4 = null, dob = null where id = ${id}`;
+  }
+  await logEvent(sql, shop.id, { type: "customer", id }, "jeweller", "upload-removed", f.kind);
   return c.json(await profile(c, id));
 });

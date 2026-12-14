@@ -6,7 +6,7 @@ import { HttpError, text } from "../lib/http";
 import { hmac, safeEqual } from "../lib/crypto";
 import { filesOf, eventsOf, logEvent, checkFileUrl } from "../lib/evidence";
 import { getFile } from "../services/storage";
-import { loadDeal, customerOf, checklist, approve, signingString } from "./deals";
+import { loadDeal, customerOf, checklist, approve, signingString, articleLabel, countsOf } from "./deals";
 
 export const pub = new Hono<AppEnv>();
 
@@ -19,6 +19,7 @@ pub.get("/deals/:id", async c => {
   if (!role) throw new HttpError(404, "deal not found");
   const [shop] = await sql`select name, city, gstin, bis_reg, is_demo from shops where id = ${row.shop_id}`;
   const cu = await customerOf(sql, row.customer_id);
+  const files = await filesOf(sql, c.env, "deal", row.id);
   const verified = row.signature ? safeEqual(row.signature, await hmac(secretOf(c.env), signingString(row, row.signed, row.result))) : null;
   const [loan] = row.mode === "pledge" ? await sql`select status, due_at, principal_paise from loans where deal_id = ${row.id}` : [];
   return c.json({
@@ -26,9 +27,9 @@ pub.get("/deals/:id", async c => {
     shop: { name: shop.name, city: shop.city, gstin: shop.gstin, bisReg: shop.bis_reg, isDemo: shop.is_demo },
     customer: { name: cu.name, phone: `xxxxxx${String(cu.phone).slice(-4)}`, idDoc: cu.id_doc_type ? { type: cu.id_doc_type, last4: cu.id_last4 } : null },
     copilot: row.copilot_name ? { name: row.copilot_name } : null,
-    data: { ...data, rates: undefined }, result: row.result, loan: loan ? { status: loan.status, dueAt: loan.due_at } : null,
-    files: await filesOf(sql, c.env, "deal", row.id, ["photo", "scale", "weight", "bis", "report", "test_photo", "bill", "after", "release_weight", "release_photo", "melt"]),
-    events: await eventsOf(sql, "deal", row.id), signed: !!row.signature, verified, checklist: checklist(row, data, cu),
+    data: { ...data, rates: undefined, articles: (data.articles ?? []).map((a: any) => ({ ...a, label: articleLabel(data, a), counts: countsOf(files, a.id) })) }, result: row.result, loan: loan ? { status: loan.status, dueAt: loan.due_at } : null,
+    files: files.filter(f => f.kind !== "voice"),
+    events: await eventsOf(sql, "deal", row.id), signed: !!row.signature, verified, checklist: checklist(row, data, cu, files),
   });
 });
 
@@ -43,7 +44,7 @@ pub.post("/deals/:id/copilot", async c => {
   else if (b.action === "resume") { await sql`update deals set paused = false where id = ${row.id}`; await logEvent(sql, row.shop_id, who, "copilot", "resumed", note); }
   else if (b.action === "approve") {
     if (row.paused) throw new HttpError(409, "resume the deal first");
-    if (row.otp_purpose !== "otp1" && row.otp_purpose !== "otp2") throw new HttpError(409, "nothing is waiting for approval right now");
+    if (!["otp1", "otp2", "melt"].includes(row.otp_purpose)) throw new HttpError(409, "nothing is waiting for approval right now");
     await approve(sql, c.env, row, row.otp_purpose, "copilot");
   } else throw new HttpError(400, "unknown action");
   return c.json({ ok: true });

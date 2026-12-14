@@ -14,7 +14,7 @@ export type Env = {
 
 export type Shop = {
   id: string; name: string; owner_name: string; phone: string; city: string; gstin: string | null; bis_reg: string | null;
-  is_demo: boolean; sell_rate24_paise: bigint | null; buy_rate24_paise: bigint | null; rate_set_at: Date | null;
+  is_demo: boolean; sell_rate24_paise: bigint | null; buy_rate24_paise: bigint | null; rate_set_at: Date | null; karat_rates: Record<string, { buy: string; sell: string }> | null;
   melt_loss_mg_per_g: number; refining_bp: number; margin_bp: number; making_bp: number; ltv_bp: number; interest_bp_month: number;
 };
 

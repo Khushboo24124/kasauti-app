@@ -9,20 +9,22 @@ Anything not possible is left unticked with the reason.
 - [x] Sections: Customers, Stock records, HUID / non-HUID tracking, Gold out, Settings
 - [x] Same look as the round-1 Kasauti app
 - [x] Shop login, sign-up, demo shop
-- [x] Settings: today's rates, melting loss, refining, margin, making %, loan-to-value, interest
+- [x] Settings: a buying and selling rate for every karat (24K, 22K, 20K, 18K, 14K), melting loss, refining, margin, making %, loan-to-value, interest
 
 ## Customers
 - [x] Customer list with search
 - [x] Customer profile: name, mobile number, address
 - [x] Aadhaar / PAN photo: date of birth and last 4 digits read from it (full number never stored)
-- [x] ID and old bill: optional in general, mandatory for old gold selling and gold loan
+- [x] ID (Aadhaar / PAN) mandatory for every deal
+- [x] Old bill optional for sale and exchange, kept as its own step per piece
+- [ ] Old bill for gold loan: still required, pending the team's decision
 - [x] Under 18 blocked from selling or pledging, even with a bill
 - [x] Deal and loan history on the profile
 - [x] Two deal sections from the profile: Old gold exchange and Gold loan
 
 ## Family co-pilot (optional per deal)
 - [x] Jeweller ticks it and enters the family member's name and WhatsApp number
-- [x] Message 1 to the family member at the first OTP, with the steps so far (opens WhatsApp with the message ready; automatic sending needs an approved WhatsApp template)
+- [x] Message 1 to the family member at the consent-to-test OTP, with the steps so far (opens WhatsApp with the message ready; automatic sending needs an approved WhatsApp template)
 - [x] Message 2 at the final OTP, with test result and calculation
 - [x] Final report shared with the family member
 - [x] Either the customer or the family member can pause the deal or approve the OTP
@@ -34,16 +36,21 @@ Anything not possible is left unticked with the reason.
 - [ ] SMS sending: needs DLT registration, not possible before the deadline. The SMS app opens with the OTP message ready; the OTP is shown as a labelled demo OTP
 
 ## Old gold exchange (sell, or exchange for new jewellery)
-- [x] Rough estimate before testing, labelled unverified
-- [x] Photos of the piece from several angles, each with timestamp; the day's rate is fixed into the deal and the estimate is shown beside them
-- [x] Size on the Kasauti QR scale: QR verified first (our scale, this shop, signed, unexpired), then size measured
-- [x] Length, width and height recorded
+- [x] Several pieces in one deal (Add jewellery); each piece has its own steps, status and calculation line, then the total
+- [x] Rough estimate section removed (team decision)
+- [x] Photos of each piece, each with timestamp; the day's karat rates are fixed into the deal
+- [x] Size on the Kasauti A4 mat: QRs verified first (our mat, this shop, signed, unexpired, print size checked), then size measured
+- [x] Length and width required; height optional
+- [x] Measure again replaces the earlier mat photo
+- [x] Extra photos from other angles with the mat, for big pieces
 - [x] Weight from a photo of the scale display with the piece; no manual entry
 - [x] HUID: BIS CARE screenshot or scan uploaded, details read, compared with today's weight, type and photo
 - [x] Old bill read: original shop, date, claimed karat
-- [x] First OTP before the purity test
-- [x] Purity test starts only after the first OTP; "no test, no gold"
-- [x] Lab case: report scanned, read by OCR, read-only
+- [x] Three consents by OTP: to test (before weighing and testing), to melt (only when melting happens), final
+- [x] Weighing, measuring and testing start only after the consent to test; "no test, no gold"
+- [x] Consent to melt: needed before a melted lab sample (RAWA, DHELA) or a melting test; not for gold loans (pledged gold is never melted)
+- [x] Lab case: report photo read: lab, address, serial no., date and time, name, sample type, sample weight, purity, karat, fine weight, other metals
+- [x] Lab report checks: fine weight = sample weight × purity; name matches the customer; dated after the consent to test; sample not heavier than the piece
 - [x] Machine case: photo or video of the machine reading
 - [x] Jeweller's own test: photos throughout (stone, acid, melting) and a voice recording of the judgement; labelled surface-only, about ±2%
 - [x] Piece sent out for testing: before and after weight must match; customer may take it to the lab herself
@@ -52,26 +59,31 @@ Anything not possible is left unticked with the reason.
 - [x] Exchange: new item at rate + making + 3% GST; balance; rate fixed for the day
 - [x] Payment mode recorded
 - [x] Final OTP, then the calculation is locked and signed
+- [x] Same photo cannot be uploaded twice
+- [x] Any upload can be removed until the final consent (what was read from it is cleared; the removal stays in the timeline); ID photo removable on the profile
 - [x] Handshake report: printable, WhatsApp link, QR to verify; same record for both sides
-- [x] Melting photos and close
+- [x] Melting photos after the sale (gold now the shop's) and close
 - [x] Customer refuses: deal stops, piece returned, recorded
 - [x] Evidence view for disputes and police enquiries
 
-## QR measuring scale
-- [x] Printable scale sheet with a unique, signed QR per sheet
-- [x] QR expires (e.g. after 30 days); withdrawn scales rejected
-- [ ] Different mark pattern per printed sheet, checked against the QR: not built (needs physical pattern matching). The signed QR, 30-day expiry and withdrawal are built
-- [x] Tilted or tiny QR in the photo rejected
+## Kasauti measuring mat (A4)
+- [x] Printable A4 mat: a signed QR in each corner, ruler along the bottom and left side (horizontal and vertical), 10 cm test line
+- [x] Printed at exact size; the jeweller checks the 10 cm line with a ruler before the mat is accepted
+- [x] All 4 corner QRs used to flatten the photo (tilted phone corrected); a sheet printed at the wrong size is rejected
+- [x] Mat expires after 30 days; withdrawn mats and the old single-QR scale rejected
+- [x] Fixed: the old scale printed its QR about 3 times too big, so sizes came out about 3 times too small
+- [ ] Different mark pattern per printed sheet: not built (needs physical pattern matching)
+- [ ] Components of a piece (pendant etc.) and length along a curved chain: dropped by the team
 
 ## Gold loan (girvi)
-- [x] Weight from scale photo, purity test, old bill, ID
-- [x] Photos, video, length, width and height
+- [x] Several pieces in one loan; weight from scale photo, purity test, old bill, ID for each
+- [x] Photos, video, length and width (height optional) per piece
 - [x] Loan calculation: gold value × loan-to-value, interest per month, term, due date; customer may take less
 - [x] OTPs and family co-pilot as in exchange
 - [x] Pledge slip / report
 - [x] Interest and part payments recorded; interest first, then principal
 - [x] Overdue loans flagged
-- [x] Release: piece weighed and photographed again, must match the pledge, release OTP to the owner
+- [x] Release: every piece weighed and photographed again, must match the pledge, release OTP to the owner
 - [x] Default after notice recorded
 
 ## Stock records

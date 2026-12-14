@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { parseDec, divRound, fmtPaise, InputError } from "../src/domain/units";
-import { karatToBp, rateFor, goldValue, normHuid, HUID_RE } from "../src/domain/gold";
+import { karatToBp, rateFor, goldValue, normHuid, HUID_RE, rateAt, tableFrom24 } from "../src/domain/gold";
 import { oldGold, newItem, exchangeBalance } from "../src/domain/exchange";
 import { pledge, interestBetween, outstanding } from "../src/domain/loan";
-import { measure } from "../src/domain/measure";
+import { measureOnMat, MAT, homography, apply } from "../src/domain/measure";
 import { ageOn, isAdult } from "../src/domain/people";
 
 const D = (iso: string) => Date.parse(iso);
@@ -30,14 +30,14 @@ describe("gold", () => {
 });
 
 describe("old gold exchange", () => {
-  const og = oldGold({ netMg: 10000n, purityBp: 9160n, rate24: 1000000n, meltLossMgPerG: 15n, refiningBp: 100n, marginBp: 300n });
+  const og = oldGold({ netMg: 10000n, purityBp: 9160n, rate: 916000n, meltLossMgPerG: 15n, refiningBp: 100n, marginBp: 300n });
   it("itemised lines add up to the payout, paisa for paisa", () => {
     expect(og.gold).toBe(9160000n);
     expect(og.lines.reduce((a, l) => a + l.paise, 0n)).toBe(og.payout);
     expect(og.lines[1].paise).toBe(-137400n); // 150 mg at ₹9,160/g
   });
   it("new item: gold + making + 3% GST", () => {
-    const n = newItem({ netMg: 2000n, purityBp: 9160n, makingBp: 1500n, rate24: 1000000n });
+    const n = newItem({ netMg: 2000n, makingBp: 1500n, rate: 916000n });
     expect([n.gold, n.making, n.gst, n.total].map(fmtPaise)).toEqual(["18320.00", "2748.00", "632.04", "21700.04"]);
   });
   it("balance sign says who pays", () => {
@@ -66,12 +66,34 @@ describe("gold loan", () => {
   });
 });
 
-describe("size from the QR ruler", () => {
-  const qr = { tl: { x: 0, y: 0 }, tr: { x: 300, y: 0 }, br: { x: 300, y: 300 }, bl: { x: 0, y: 300 } };
-  it("measures in mm", () => { expect(measure(qr, 30, { length: [{ x: 0, y: 0 }, { x: 220, y: 0 }] }).mm.length).toBe(22); });
-  it("rejects a tilted or tiny QR", () => {
-    expect(() => measure({ ...qr, tr: { x: 400, y: 0 } }, 30, {})).toThrow(/angle/);
-    expect(() => measure({ tl: { x: 0, y: 0 }, tr: { x: 20, y: 0 }, br: { x: 20, y: 20 }, bl: { x: 0, y: 20 } }, 30, {})).toThrow(/small/);
+describe("rate for every karat", () => {
+  const t: Record<string, { buy: string; sell: string }> = { ...tableFrom24(1300000n, 1400000n), "9160": { buy: "1180000", sell: "1290000" } };
+  it("a standard karat uses its own rate", () => { expect(rateAt(t, "buy", 9160n).rate).toBe(1180000n); });
+  it("another purity scales the nearest karat's rate", () => {
+    const r = rateAt(t, "buy", 7462n); // nearest is 18K (7500)
+    expect(r.rate).toBe(divRound(BigInt(t["7500"].buy) * 7462n, 7500n)); expect(r.basis).toMatch(/18K/);
+  });
+});
+
+describe("size on the A4 mat", () => {
+  // a photo at 4 px per mm, shifted, no tilt: each corner QR is 22 mm = 88 px square around its centre
+  const px = 4, off = { x: 30, y: 50 };
+  const toPhoto = (p: { x: number; y: number }) => ({ x: off.x + p.x * px, y: off.y + p.y * px });
+  const qrAt = (c: number, side = MAT.qrMm) => { const m = MAT.centres[c], h = side / 2; return { corner: c, corners: [[-h, -h], [h, -h], [h, h], [-h, h]].map(([dx, dy]) => toPhoto({ x: m.x + dx, y: m.y + dy })) }; };
+  const all = [1, 2, 3, 4].map(c => qrAt(c));
+  it("measures in mm", () => {
+    const r = measureOnMat(all, { length: [toPhoto({ x: 60, y: 100 }), toPhoto({ x: 120, y: 100 })] });
+    expect(r.mm.length).toBe(60);
+  });
+  it("corrects a tilted photo", () => {
+    const H = homography([{ x: 0, y: 0 }, { x: 210, y: 0 }, { x: 210, y: 297 }, { x: 0, y: 297 }], [{ x: 100, y: 80 }, { x: 900, y: 120 }, { x: 980, y: 1300 }, { x: 40, y: 1250 }]);
+    const tilt = (p: { x: number; y: number }) => apply(H, p);
+    const found = [1, 2, 3, 4].map(c => { const m = MAT.centres[c], h = 11; return { corner: c, corners: [[-h, -h], [h, -h], [h, h], [-h, h]].map(([dx, dy]) => tilt({ x: m.x + dx, y: m.y + dy })) }; });
+    expect(measureOnMat(found, { w: [tilt({ x: 50, y: 150 }), tilt({ x: 110, y: 150 })] }).mm.w).toBe(60);
+  });
+  it("rejects a missing corner and a wrongly printed mat", () => {
+    expect(() => measureOnMat(all.slice(0, 3), {})).toThrow(/all 4/);
+    expect(() => measureOnMat([qrAt(1, 70), qrAt(2, 70), qrAt(3, 70), qrAt(4, 70)], {})).toThrow(/true size/);
   });
 });
 

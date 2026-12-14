@@ -5,11 +5,12 @@ Rounding is half-up, once per line, so every line on a report multiplies exactly
 
 | What | Rule |
 |---|---|
-| Rate at a purity | 24K rate × purity, rounded to the paisa first |
-| Old gold value | net weight × rate at the tested purity |
+| Rate at a purity | the shop sets a buying and selling rate for every karat (24K, 22K, 20K, 18K, 14K); a standard karat uses its own rate; any other purity (e.g. a lab 74.62%) uses the nearest karat's rate × purity / that karat's purity, rounded to the paisa first |
+| Several pieces | each piece is valued on its own line (its own weight, purity and rate); the totals are the sum |
+| Old gold value | net weight × buying rate at the tested purity |
 | Melting loss | (net weight × mg per gram) × rate at purity, shown as its own line |
 | Refining, shop margin | % of value after melting loss, each its own line |
-| New jewellery | gold + making % + 3% GST |
+| New jewellery | net weight × selling rate of its karat, + making %, + 3% GST |
 | Exchange balance | new jewellery total − old gold value after deductions (positive: customer pays) |
 | Gold loan amount | up to gold value × loan-to-value %; the customer may take less |
 | Loan interest | monthly rate × 12 / 365 per day; the first period is at least one month; payments clear interest first, then principal |

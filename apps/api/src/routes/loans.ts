@@ -71,8 +71,8 @@ loans.post("/:id/default", async c => {
   if (notice.length < 10) throw new HttpError(400, "record how and when the customer was given notice", "notice");
   await sql.begin(async (tx: any) => {
     await tx`update loans set status = 'defaulted' where id = ${l.id}`;
-    const [it] = await tx`update items set bucket = 'old_unmelted', updated_at = now() where deal_id = ${l.deal_id} and bucket = 'pledged' returning id, net_mg, purity_bp`;
-    if (it) await tx`insert into stock_moves (shop_id, item_id, from_bucket, to_bucket, weight_mg, purity_bp, fine_mg, reason, ref_type, ref_id)
+    const its = await tx`update items set bucket = 'old_unmelted', updated_at = now() where deal_id = ${l.deal_id} and bucket = 'pledged' returning id, net_mg, purity_bp`;
+    for (const it of its) await tx`insert into stock_moves (shop_id, item_id, from_bucket, to_bucket, weight_mg, purity_bp, fine_mg, reason, ref_type, ref_id)
       values (${shop.id}, ${it.id}, 'pledged', 'old_unmelted', ${it.net_mg}, ${it.purity_bp}, ${((BigInt(it.net_mg) * BigInt(it.purity_bp ?? 0)) / 10000n).toString()}, 'loan defaulted', 'deal', ${l.deal_id})`;
     await tx`insert into events (shop_id, owner_type, owner_id, actor, kind, note) values (${shop.id}, 'deal', ${l.deal_id}, 'jeweller', 'loan-defaulted', ${notice})`;
   });

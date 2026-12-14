@@ -1,5 +1,6 @@
 // Shop sign-up, login and the demo shop. Sessions are signed tokens; PINs are PBKDF2-hashed.
 import { Hono } from "hono";
+import { tableFrom24 } from "../domain/gold";
 import type { AppEnv } from "../env";
 import { secretOf } from "../env";
 import { HttpError, PHONE_RE, cleanPhone, text } from "../lib/http";
@@ -44,8 +45,8 @@ auth.post("/demo", async c => {
   let [shop] = await sql`select id from shops where phone = ${DEMO_PHONE}`;
   if (!shop) {
     [shop] = await sql`
-      insert into shops (name, owner_name, phone, city, gstin, pin_hash, is_demo, sell_rate24_paise, buy_rate24_paise, rate_set_at)
-      values ('Sri Lakshmi Jewellers (Demo)', 'Demo Owner', ${DEMO_PHONE}, 'Ranchi', null, ${await hashPin("1234")}, true, 1300000, 1220000, now())
+      insert into shops (name, owner_name, phone, city, gstin, pin_hash, is_demo, sell_rate24_paise, buy_rate24_paise, rate_set_at, karat_rates)
+      values ('Sri Lakshmi Jewellers (Demo)', 'Demo Owner', ${DEMO_PHONE}, 'Ranchi', null, ${await hashPin("1234")}, true, 1300000, 1220000, now(), ${sql.json(tableFrom24(1220000n, 1300000n))})
       returning id`;
   }
   return c.json({ token: await makeToken(secretOf(c.env), shop.id, 1) });
