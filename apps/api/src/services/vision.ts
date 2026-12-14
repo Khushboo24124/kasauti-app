@@ -34,7 +34,7 @@ export const READERS: Record<string, { prompt: string; schema: Schema }> = {
 export async function readPhoto(env: Env, kind: keyof typeof READERS, mime: string, base64: string): Promise<Record<string, any>> {
   if (!env.GEMINI_API_KEY) throw new HttpError(503, "photo reading is not set up yet (GEMINI_API_KEY missing)");
   const reader = READERS[kind];
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = env.GEMINI_MODEL || "gemini-3.8-flash";
   let r: Response;
   try {
     r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
