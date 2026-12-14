@@ -4,6 +4,7 @@ import { Header, Field } from "../../components/layout";
 import { shopApi, setToken } from "../../lib/session";
 import { useLoad } from "../../lib/useLoad";
 import { when } from "../../lib/format";
+import { go } from "../../lib/router";
 
 type View = { shop: any; rates: { sell24: string | null; buy24: string | null; setAt: string | null }; terms: Record<string, string | number> };
 
@@ -57,6 +58,11 @@ export function Settings() {
           </div>
           <Msg part="terms" />
           <button className="btn" onClick={() => save("terms", terms)}>Save terms</button>
+        </div>
+        <div className="card stack">
+          <h3 style={{ margin: 0 }}>Kasauti QR measuring scale</h3>
+          <div className="small muted">Print your own signed scale sheet. Sizes of pieces are measured on it.</div>
+          <button className="btn ghost" style={{ alignSelf: "flex-start" }} onClick={() => go("/settings/scales")}>Print or manage scales</button>
         </div>
       </div>
     </>
