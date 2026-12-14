@@ -14,8 +14,8 @@ export const READERS: Record<string, { prompt: string; schema: Schema }> = {
     schema: S({ grams: "NUMBER" }),
   },
   id_doc: {
-    prompt: "This is an Indian identity document (Aadhaar or PAN). Read the holder's name, date of birth (YYYY-MM-DD) and only the LAST 4 characters of the ID number. Never return the full ID number.",
-    schema: S({ docType: "STRING", name: "STRING", dob: "STRING", last4: "STRING" }),
+    prompt: "This is an Indian identity document: an Aadhaar card (front or back), an e-Aadhaar letter (a full printed page, the card part is usually at the bottom), or a PAN card. It may be rotated. Read the holder's name, the date of birth (printed as DOB, Date of Birth or जन्म तिथि, often DD/MM/YYYY: return it as YYYY-MM-DD), or if only a Year of Birth (जन्म वर्ष) is printed, return that year in yearOfBirth and leave dob null. Return only the LAST 4 characters of the Aadhaar or PAN number. Never return the full ID number. docType is aadhaar or pan.",
+    schema: S({ docType: "STRING", name: "STRING", dob: "STRING", yearOfBirth: "NUMBER", last4: "STRING" }),
   },
   bill: {
     prompt: "This is an old jewellery purchase bill. Read the shop name, bill date (YYYY-MM-DD), the karat written for the item (like 22K), the item description and its net gold weight in grams.",

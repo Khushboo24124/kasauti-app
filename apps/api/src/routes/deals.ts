@@ -382,59 +382,62 @@ deals.post("/:id/evidence", async c => {
     if (["photo", "video", "test_photo", "voice", "machine_video", "release_photo", "melt"].includes(kind)) await limit();
     if (kind.startsWith("release_") && row.status !== "pledged") throw new HttpError(409, "only a pledged loan can be released");
     const file = await saveFile(sql, c.env, shop, owner(id), kind, String(b.dataUrl ?? ""), meta);
-    if (kind === "bill") {
-      const r: any = await read("bill", file);
-      const claim = karatToBp(r?.karat);
-      a.bill = { shop: r?.shop ?? null, date: r?.date ?? null, karat: claim ? GRADES[claim.toString()] ?? `${r.karat}` : null, claimBp: claim?.toString() ?? null, item: r?.item ?? null, weightG: r?.weightG ?? null, source: src, fileId: file.id };
-      markSim();
-    } else if (kind === "weight" || kind === "less") {
-      const r: any = await read("weight", file);
-      if (!(Number(r?.grams) > 0)) throw new HttpError(422, "weight not readable on the display; retake the photo straight on");
-      const w = parseMg(Number(r.grams).toFixed(3), "grams");
-      a.weight = kind === "weight" ? { ...(a.weight ?? {}), grossMg: w.toString(), weightSource: src, fileId: file.id } : { ...(a.weight ?? {}), lessMg: w.toString(), lessSource: src, lessFileId: file.id };
-      markSim();
-    } else if (kind === "bis") {
-      const r: any = await read("bis", file);
-      const huid = normHuid(r?.huid);
-      if (!HUID_RE.test(huid)) throw new HttpError(422, "HUID not readable on the screenshot; upload the BIS CARE result screen");
-      const other = data.articles.find((x: any) => x !== a && x.huid?.huid === huid);
-      if (other) throw new HttpError(409, `HUID ${huid} is already on ${articleLabel(data, other)}`);
-      const checks: { ok: boolean; text: string }[] = [];
-      const ak = String(r.articleType ?? "").toLowerCase(), k = String(a.kind ?? "").toLowerCase();
-      if (ak && k && !ak.includes(k) && !k.includes(ak)) checks.push({ ok: false, text: `Article type differs: BIS says ${r.articleType}, the counter says ${a.kind}` });
-      a.huid = { huid, articleType: r.articleType ?? null, purity: r.purity ?? null, grossWeightG: r.grossWeightG ?? null, hallmarkDate: r.hallmarkDate ?? null, ahc: r.ahc ?? null, jewellerReg: r.jewellerReg ?? null, checks, source: `${src}; not verified with BIS directly`, fileId: file.id };
-      markSim();
-    } else if (kind === "report") {
-      const r: any = await read("report", file);
-      if (simulate) { r.customerName = (await customerOf(sql, row.customer_id)).name; r.date = new Date().toISOString().slice(0, 10); r.sampleWeightG = Number(BigInt(a.weight.grossMg)) / 1000; r.fineG = Math.round(r.sampleWeightG * r.purityPct * 10) / 1000; if (b.simulatedSample) r.sampleType = text(b.simulatedSample, 20); }
-      const pct = Number(r?.purityPct);
-      if (!(pct >= 37.5 && pct <= 99.99)) throw new HttpError(422, "purity not readable on the report; scan it again");
-      const melted = MELTED_SAMPLE.test(String(r.sampleType ?? ""));
-      if (melted && !meltApproved(data, a.id)) {
-        await removeFile(sql, owner(id), file.id, "report for a melted sample without consent to melt");
-        throw new HttpError(409, `${L}: this report is for a melted sample (${r.sampleType}). Melting needs the customer's consent to melt (melt OTP) first.`);
+    // a photo that cannot be read is not kept, so it can simply be taken again
+    try {
+      if (kind === "bill") {
+        const r: any = await read("bill", file);
+        const claim = karatToBp(r?.karat);
+        a.bill = { shop: r?.shop ?? null, date: r?.date ?? null, karat: claim ? GRADES[claim.toString()] ?? `${r.karat}` : null, claimBp: claim?.toString() ?? null, item: r?.item ?? null, weightG: r?.weightG ?? null, source: src, fileId: file.id };
+        markSim();
+      } else if (kind === "weight" || kind === "less") {
+        const r: any = await read("weight", file);
+        if (!(Number(r?.grams) > 0)) throw new HttpError(422, "weight not readable on the display; retake the photo straight on");
+        const w = parseMg(Number(r.grams).toFixed(3), "grams");
+        a.weight = kind === "weight" ? { ...(a.weight ?? {}), grossMg: w.toString(), weightSource: src, fileId: file.id } : { ...(a.weight ?? {}), lessMg: w.toString(), lessSource: src, lessFileId: file.id };
+        markSim();
+      } else if (kind === "bis") {
+        const r: any = await read("bis", file);
+        const huid = normHuid(r?.huid);
+        if (!HUID_RE.test(huid)) throw new HttpError(422, "HUID not readable on the screenshot; upload the BIS CARE result screen");
+        const other = data.articles.find((x: any) => x !== a && x.huid?.huid === huid);
+        if (other) throw new HttpError(409, `HUID ${huid} is already on ${articleLabel(data, other)}`);
+        const checks: { ok: boolean; text: string }[] = [];
+        const ak = String(r.articleType ?? "").toLowerCase(), k = String(a.kind ?? "").toLowerCase();
+        if (ak && k && !ak.includes(k) && !k.includes(ak)) checks.push({ ok: false, text: `Article type differs: BIS says ${r.articleType}, the counter says ${a.kind}` });
+        a.huid = { huid, articleType: r.articleType ?? null, purity: r.purity ?? null, grossWeightG: r.grossWeightG ?? null, hallmarkDate: r.hallmarkDate ?? null, ahc: r.ahc ?? null, jewellerReg: r.jewellerReg ?? null, checks, source: `${src}; not verified with BIS directly`, fileId: file.id };
+        markSim();
+      } else if (kind === "report") {
+        const r: any = await read("report", file);
+        if (simulate) { r.customerName = (await customerOf(sql, row.customer_id)).name; r.date = new Date().toISOString().slice(0, 10); r.sampleWeightG = Number(BigInt(a.weight.grossMg)) / 1000; r.fineG = Math.round(r.sampleWeightG * r.purityPct * 10) / 1000; if (b.simulatedSample) r.sampleType = text(b.simulatedSample, 20); }
+        const pct = Number(r?.purityPct);
+        if (!(pct >= 37.5 && pct <= 99.99)) throw new HttpError(422, "purity not readable on the report; scan it again");
+        const melted = MELTED_SAMPLE.test(String(r.sampleType ?? ""));
+        if (melted && !meltApproved(data, a.id)) {
+          await removeFile(sql, owner(id), file.id, "report for a melted sample without consent to melt");
+          throw new HttpError(409, `${L}: this report is for a melted sample (${r.sampleType}). Melting needs the customer's consent to melt (melt OTP) first.`);
+        }
+        const method = simulate ? "simulated" : b.method === "machine" ? "machine" : "lab";
+        const cu = await customerOf(sql, row.customer_id);
+        a.test = {
+          method, measuredBy: b.method === "machine" ? "machine" : "lab", purityBp: parseDec(pct.toFixed(2), 2, "purity").toString(),
+          lab: r.lab ?? null, address: r.address ?? null, reportNo: r.reportNo ?? null, date: r.date ?? null, time: r.time ?? null, customerName: r.customerName ?? null,
+          sampleType: r.sampleType ?? null, sampleWeightG: r.sampleWeightG ?? null, karat: r.karat ?? null, fineG: r.fineG ?? null, elements: Array.isArray(r.elements) ? r.elements.slice(0, 30) : null,
+          melted, checks: reportChecks(r, cu, data, a), source: src, at: new Date().toISOString(), fileId: file.id,
+        };
+        markSim();
+      } else if (kind === "after") {
+        const r: any = await read("weight", file);
+        if (!(Number(r?.grams) > 0)) throw new HttpError(422, "weight not readable; photograph the scale display with the returned piece");
+        const d = abs(parseMg(Number(r.grams).toFixed(3), "grams") - BigInt(a.weight.grossMg));
+        a.afterCheck = { grams: Number(r.grams).toFixed(3), diffMg: fmtMg(d), ok: d <= SAME_PIECE_TOL_MG, source: src, fileId: file.id };
+        markSim();
+      } else if (kind === "release_weight") {
+        const r: any = await read("weight", file);
+        const d = abs(parseMg(Number(r?.grams ?? 0).toFixed(3), "grams") - BigInt(a.weight.grossMg));
+        a.releaseCheck = { grams: Number(r.grams).toFixed(3), diffMg: fmtMg(d), ok: d <= SAME_PIECE_TOL_MG, source: src, fileId: file.id };
+        markSim();
       }
-      const method = simulate ? "simulated" : b.method === "machine" ? "machine" : "lab";
-      const cu = await customerOf(sql, row.customer_id);
-      a.test = {
-        method, measuredBy: b.method === "machine" ? "machine" : "lab", purityBp: parseDec(pct.toFixed(2), 2, "purity").toString(),
-        lab: r.lab ?? null, address: r.address ?? null, reportNo: r.reportNo ?? null, date: r.date ?? null, time: r.time ?? null, customerName: r.customerName ?? null,
-        sampleType: r.sampleType ?? null, sampleWeightG: r.sampleWeightG ?? null, karat: r.karat ?? null, fineG: r.fineG ?? null, elements: Array.isArray(r.elements) ? r.elements.slice(0, 30) : null,
-        melted, checks: reportChecks(r, cu, data, a), source: src, at: new Date().toISOString(), fileId: file.id,
-      };
-      markSim();
-    } else if (kind === "after") {
-      const r: any = await read("weight", file);
-      if (!(Number(r?.grams) > 0)) throw new HttpError(422, "weight not readable; photograph the scale display with the returned piece");
-      const d = abs(parseMg(Number(r.grams).toFixed(3), "grams") - BigInt(a.weight.grossMg));
-      a.afterCheck = { grams: Number(r.grams).toFixed(3), diffMg: fmtMg(d), ok: d <= SAME_PIECE_TOL_MG, source: src, fileId: file.id };
-      markSim();
-    } else if (kind === "release_weight") {
-      const r: any = await read("weight", file);
-      const d = abs(parseMg(Number(r?.grams ?? 0).toFixed(3), "grams") - BigInt(a.weight.grossMg));
-      a.releaseCheck = { grams: Number(r.grams).toFixed(3), diffMg: fmtMg(d), ok: d <= SAME_PIECE_TOL_MG, source: src, fileId: file.id };
-      markSim();
-    }
+    } catch (e) { await removeFile(sql, owner(id), file.id, "could not be read").catch(() => {}); throw e; }
   }
   await save(sql, id, data);
   await logEvent(sql, shop.id, owner(id), "jeweller", `evidence:${kind}`, `${L}${simulate ? ", SIMULATED reading" : ""}`);

@@ -4,12 +4,13 @@ import { compress, fileToDataUrl } from "../lib/media";
 import { when } from "../lib/format";
 
 /** Camera / file button. Photos are compressed; videos and audio go as they are. */
-export function Pick({ label, accept = "image/*", disabled, onData, ghost }: { label: string; accept?: string; disabled?: boolean; ghost?: boolean; onData: (dataUrl: string) => void }) {
+/** max: longest side in px for photos; documents with small print (ID, bill, lab report) use a larger size. */
+export function Pick({ label, accept = "image/*", disabled, onData, ghost, max = 1600 }: { label: string; accept?: string; disabled?: boolean; ghost?: boolean; max?: number; onData: (dataUrl: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   return <>
     <input ref={ref} type="file" accept={accept} capture="environment" hidden onChange={async e => {
       const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
-      onData(f.type.startsWith("image/") ? await compress(f) : await fileToDataUrl(f));
+      onData(f.type.startsWith("image/") ? await compress(f, max) : await fileToDataUrl(f));
     }} />
     <button className={`btn sm${ghost ? " ghost" : ""}`} disabled={disabled} onClick={() => ref.current?.click()}>{label}</button>
   </>;

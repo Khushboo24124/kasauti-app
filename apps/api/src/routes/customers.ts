@@ -78,12 +78,23 @@ customers.post("/:id/id-document", async c => {
   const simulate = b.simulate === true;
   if (simulate && !shop.is_demo) throw new HttpError(403, "simulated readings are only allowed in the demo shop");
   const file = await saveFile(sql, c.env, shop, { type: "customer", id }, "id_doc", String(b.dataUrl ?? ""), { simulated: simulate });
-  const r = simulate ? DEMO_READINGS.id_doc as any : await readPhoto(c.env, "id_doc", file.mime, file.base64);
-  if (!r?.dob || !/^\d{4}-\d{2}-\d{2}$/.test(r.dob)) throw new HttpError(422, "date of birth not readable on the ID; retake the photo");
+  let r: any;
+  try { r = simulate ? DEMO_READINGS.id_doc : await readPhoto(c.env, "id_doc", file.mime, file.base64); }
+  catch (e) { await removeFile(sql, { type: "customer", id }, file.id, "could not be read"); throw e; }
+  // Some Aadhaar cards print only the year of birth: count it as 31 December of that year, so the age is never overstated
+  let dob = typeof r?.dob === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.dob) ? r.dob : null;
+  let yobOnly = false;
+  const y = Number(r?.yearOfBirth);
+  if (!dob && y >= 1900 && y <= new Date().getFullYear()) { dob = `${y}-12-31`; yobOnly = true; }
+  if (!dob) {
+    // the photo is not kept, so the jeweller can simply take it again
+    await removeFile(sql, { type: "customer", id }, file.id, "date of birth not readable");
+    throw new HttpError(422, "Date of birth could not be read. Photograph only the card part (with DOB) close up and straight, in good light, and try again.");
+  }
   const type = ["aadhaar", "pan"].includes(String(r.docType).toLowerCase()) ? String(r.docType).toLowerCase() : "other";
   const last4 = String(r.last4 ?? "").replace(/\s/g, "").slice(-4) || null;
-  await sql`update customers set id_doc_type = ${type}, id_last4 = ${last4}, dob = ${r.dob} where id = ${id}`;
-  await logEvent(sql, shop.id, { type: "customer", id }, "jeweller", "id-document", `${type} ending ${last4 ?? "?"}${simulate ? " (SIMULATED reading)" : ""}`);
+  await sql`update customers set id_doc_type = ${type}, id_last4 = ${last4}, dob = ${dob} where id = ${id}`;
+  await logEvent(sql, shop.id, { type: "customer", id }, "jeweller", "id-document", `${type} ending ${last4 ?? "?"}${yobOnly ? ", year of birth only" : ""}${simulate ? " (SIMULATED reading)" : ""}`);
   return c.json(await profile(c, id));
 });
 

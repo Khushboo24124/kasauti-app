@@ -114,7 +114,7 @@ export function DealDesk({ id }: { id: string }) {
 
           <Sub title={loan ? "Old bill (required for a loan)" : "Old bill (optional)"} done={!!a.bill} note={loan ? undefined : "Optional"}>
             {a.bill ? <div className="small">{a.bill.shop ?? "shop not read"} · {a.bill.date ?? "date ?"} · claims {a.bill.karat ?? "karat not read"} · {a.bill.item ?? ""} {a.bill.weightG ? `${a.bill.weightG} g` : ""} <span className="tiny muted">({a.bill.source})</span></div> : <div className="small muted">No bill read. The claim on the bill is shown next to the test result.</div>}
-            <div className="row wrap" style={{ gap: 8 }}><Pick label="Photo of old bill" disabled={!!busy || approved} onData={u => ev("bill", u)} /><Demo kind="bill" label="Bill reading" /></div>
+            <div className="row wrap" style={{ gap: 8 }}><Pick label="Photo of old bill" max={2400} disabled={!!busy || approved} onData={u => ev("bill", u)} /><Demo kind="bill" label="Bill reading" /></div>
             <Err at="bill" />
             <G only={["bill"]} />
           </Sub>
@@ -125,7 +125,7 @@ export function DealDesk({ id }: { id: string }) {
               {a.huid.checks.map((c: any) => <div key={c.text} style={{ color: c.ok ? "var(--fair)" : "var(--unfair)" }}>{c.text}</div>)}
               {a.weight?.grossMg && a.huid.grossWeightG && <div style={{ color: Math.abs(Number(a.weight.grossMg) / 1000 - a.huid.grossWeightG) <= 0.05 ? "var(--fair)" : "var(--unfair)" }}>Scale {(Number(a.weight.grossMg) / 1000).toFixed(3)} g vs BIS {a.huid.grossWeightG} g</div>}
               <div className="tiny muted">{a.huid.source}</div></div>}
-            <div className="row wrap" style={{ gap: 8 }}><Pick label="BIS CARE screenshot" disabled={!!busy || approved} onData={u => ev("bis", u)} /><Demo kind="bis" label="BIS CARE reading" /></div>
+            <div className="row wrap" style={{ gap: 8 }}><Pick label="BIS CARE screenshot" max={2400} disabled={!!busy || approved} onData={u => ev("bis", u)} /><Demo kind="bis" label="BIS CARE reading" /></div>
             <Err at="bis" />
             <G only={["bis"]} />
           </Sub>
@@ -250,7 +250,7 @@ function TestStep({ d, a, busy, ev, call, Err, Demo, setData }: any) {
         <button className={`chip${a.sentOut && a.sentBy === "customer" ? " on" : ""}`} disabled={busy} onClick={() => call("sent", "/sent-out", { articleId: a.id, sentOut: true, sentBy: "customer" })}>Customer took it to a lab</button>
       </div>
       <div className="small muted">Photograph the lab's report (sideways is fine): lab, date, name, sample type and weight, purity, karat, fine weight and the metal list are read from it and checked.</div>
-      <div className="row wrap" style={{ gap: 8 }}><Pick label="Photo of lab report" disabled={busy} onData={(u: string) => ev("report", u, { method: "lab" })} /><Demo kind="report" label="Lab report" extra={{ method: "lab" }} />
+      <div className="row wrap" style={{ gap: 8 }}><Pick label="Photo of lab report" max={2400} disabled={busy} onData={(u: string) => ev("report", u, { method: "lab" })} /><Demo kind="report" label="Lab report" extra={{ method: "lab" }} />
         {d.isDemo && a.meltApproved && <Demo kind="report" label="RAWA lab report" extra={{ method: "lab", simulatedSample: "RAWA" }} />}</div>
       {a.sentOut && <>
         <div className="small muted">Back from the lab: weigh it again on a scale photo. It must match the weight before testing.</div>

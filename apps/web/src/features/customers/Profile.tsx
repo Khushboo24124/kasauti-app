@@ -37,7 +37,7 @@ export function Profile({ id }: { id: string }) {
           </div> : <div className="small" style={{ color: "var(--unfair)" }}>Not on file. Required for every deal: sale, exchange and gold loan.</div>}
           <div className="tiny muted">Only the date of birth and the last 4 digits are kept as text. The photo is stored privately as evidence.</div>
           <div className="row wrap" style={{ gap: 8 }}>
-            <Pick label={c.idDoc ? "Replace ID photo" : "Photo of ID"} disabled={busy} onData={u => idDoc(u)} />
+            <Pick label={busy ? "Reading the ID..." : c.idDoc ? "Replace ID photo" : "Photo of ID"} max={2400} disabled={busy} onData={u => idDoc(u)} />
             {shop?.isDemo && <button className="btn sm ghost" disabled={busy} onClick={() => idDoc(demoImage("ID card"), true)}>Demo: SIMULATED ID reading</button>}
           </div>
           <Msg text={msg} bad />
