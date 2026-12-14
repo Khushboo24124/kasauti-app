@@ -61,13 +61,13 @@ export function checklist(row: any, data: any, cu: any) {
     [`Old bill read${docs ? "" : " (optional for exchange)"}`, !docs || !!data.bill],
     ["At least 2 photos of the piece", (data.photos ?? 0) >= 2],
     ...(row.mode === "pledge" ? [["Short video of the piece", !!data.video] as [string, boolean]] : []),
-    ["Length, width and height measured on the Kasauti QR scale", !!data.size?.mm?.length && !!data.size?.mm?.width && !!data.size?.mm?.height],
-    ["Weight read from the scale photo", !!data.weight?.grossMg],
   ];
   const t = data.test;
   const testDone = !!t && (t.method === "self" ? (data.selfPhotos ?? 0) >= 2 && !!data.voice : true);
   const otp2: [string, boolean][] = [
     ["First OTP approved", !!data.otp1At],
+    ["Weight read from the scale photo", !!data.weight?.grossMg],
+    ["Length, width and height measured on the Kasauti QR scale", !!data.size?.mm?.length && !!data.size?.mm?.width && !!data.size?.mm?.height],
     ["Purity test recorded with its evidence", testDone],
     ...(data.sentOut ? [["Piece back from testing and its weight matches", data.afterCheck?.ok === true] as [string, boolean]] : []),
     ...(row.mode === "exchange" ? [["New jewellery added", !!data.newItem] as [string, boolean]] : []),
@@ -99,6 +99,11 @@ function compute(row: any, data: any, shop: Shop) {
     const due = new Date(); due.setMonth(due.getMonth() + data.loanMonths);
     out.loan = { goldValue: fmtPaise(og.gold), ltvPct: fmtBp(BigInt(shop.ltv_bp)), max: fmtPaise(p.max), principal: fmtPaise(p.principal), principalPaise: p.principal.toString(), interestPctMonth: fmtBp(BigInt(shop.interest_bp_month)), perMonth: fmtPaise(p.perMonth), months: data.loanMonths, dueAtTerm: fmtPaise(p.dueAtTerm), dueDate: due.toISOString().slice(0, 10) };
     out.balance = { amount: out.loan.principal, who: "shop lends the customer" };
+  }
+  // the old bill's claim next to the test, with the original seller named when the test is lower
+  if (data.bill?.claimBp) {
+    const claim = BigInt(data.bill.claimBp), diff = claim - purity;
+    out.claim = { shop: data.bill.shop, date: data.bill.date, karat: data.bill.karat, claimed: fmtBp(claim), tested: fmtBp(purity), lowerBy: diff > 0n ? fmtBp(diff) : null };
   }
   if (data.simulated?.length) out.simulated = data.simulated;
   return out;
@@ -190,6 +195,7 @@ deals.post("/:id/evidence", async c => {
   if (simulate && !shop.is_demo) throw new HttpError(403, "simulated readings are only allowed in the demo shop");
   const afterOtp1 = ["report", "machine_video", "test_photo", "voice", "after"];
   if (afterOtp1.includes(kind) && !data.otp1At) throw new HttpError(409, "the purity test starts only after the first OTP");
+  if (["report", "after"].includes(kind) && !data.weight?.grossMg) throw new HttpError(409, "weigh the piece on the scale photo before the purity test");
   if (data.otp2At && !["melt", "release_weight", "release_photo"].includes(kind)) throw new HttpError(409, "the deal is already approved");
   const markSim = () => { if (simulate) data.simulated = [...new Set([...(data.simulated ?? []), kind])]; };
   const read = async (reader: string, file: { mime: string; base64: string }) => simulate ? { ...SIM[kind] } : readPhoto(c.env, reader as any, file.mime, file.base64);
@@ -280,11 +286,13 @@ deals.post("/:id/evidence", async c => {
       throw new HttpError(400, "unknown evidence type");
     }
   }
-  if (kind === "weight" && data.bill?.claimBp) {
-    const net = BigInt(data.weight.grossMg) - BigInt(data.weight.lessMg ?? 0);
+  // Rough estimate from the bill's claimed karat: first on the bill's own weight, then on the weight read from the scale
+  const estWeight = data.weight?.grossMg ? BigInt(data.weight.grossMg) - BigInt(data.weight.lessMg ?? 0) : data.bill?.weightG ? parseMg(Number(data.bill.weightG).toFixed(3), "billWeight") : 0n;
+  if (["weight", "less", "bill"].includes(kind) && data.bill?.claimBp && estWeight > 0n) {
+    const net = estWeight;
     const claim = BigInt(data.bill.claimBp), lo = claim - 417n, hi = claim + 417n > 9990n ? 9990n : claim + 417n;
     const v = (p: bigint) => oldGold({ netMg: net, purityBp: p, rate24: BigInt(data.rates.buy24), meltLossMgPerG: BigInt(shop.melt_loss_mg_per_g), refiningBp: BigInt(shop.refining_bp), marginBp: BigInt(shop.margin_bp) }).payout;
-    data.estimate = { low: fmtPaise(v(lo)), high: fmtPaise(v(hi)), lowPct: fmtBp(lo), highPct: fmtBp(hi), basis: "the bill's claimed karat, one karat either way" };
+    data.estimate = { low: fmtPaise(v(lo)), high: fmtPaise(v(hi)), lowPct: fmtBp(lo), highPct: fmtBp(hi), basis: `the bill's claimed karat, one karat either way, on ${data.weight?.grossMg ? "the weight read from the scale" : "the weight printed on the bill"}` };
   }
   await save(sql, id, data);
   await logEvent(sql, shop.id, owner(id), "jeweller", `evidence:${kind}`, simulate ? "SIMULATED reading" : null);
@@ -296,6 +304,7 @@ deals.post("/:id/self-test", async c => {
   const { row, data } = await load(sql, shop.id, id); assertOpen(row);
   if (!data.otp1At) throw new HttpError(409, "the purity test starts only after the first OTP");
   const b = await c.req.json().catch(() => ({}));
+  if (!data.weight?.grossMg) throw new HttpError(409, "weigh the piece on the scale photo before the purity test");
   if ((data.selfPhotos ?? 0) < 2) throw new HttpError(400, "add at least 2 photos of the test (stone, acid, melting)");
   if (!data.voice) throw new HttpError(400, "record the voice note of your judgement");
   const grade = String(b.purityBp ?? "");
