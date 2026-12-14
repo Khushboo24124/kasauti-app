@@ -18,3 +18,7 @@ npm run dev:web    # http://localhost:5173
 
 ## Scripts
 `npm run build` · `npm run test` · `npm run typecheck`
+
+## Database (Supabase)
+Schema files are in `supabase/migrations/`, numbered. Run each new file once in Supabase → SQL Editor.
+All tables have Row Level Security on with no public policies: only the API (secret key) reads and writes.
