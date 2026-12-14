@@ -5,6 +5,8 @@ export type Env = {
   SUPABASE_URL?: string;
   SUPABASE_SECRET_KEY?: string;
   GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  WHATSAPP_OTP_TEMPLATE?: string;
   WHATSAPP_TOKEN?: string;
   WHATSAPP_PHONE_NUMBER_ID?: string;
   SIGNING_SECRET?: string;

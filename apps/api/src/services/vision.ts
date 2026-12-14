@@ -1,0 +1,53 @@
+// Reads numbers and text off photos with Google Gemini (JSON output). It never judges purity from a photo of the piece.
+import type { Env } from "../env";
+import { HttpError } from "../lib/http";
+
+type Schema = Record<string, unknown>;
+const S = (props: Record<string, string>): Schema => ({
+  type: "OBJECT",
+  properties: Object.fromEntries(Object.entries(props).map(([k, t]) => [k, { type: t, nullable: true }])),
+});
+
+export const READERS: Record<string, { prompt: string; schema: Schema }> = {
+  weight: {
+    prompt: "This is a photo of a jewellery weighing scale display. Read the weight shown, in grams. If the display is not readable, return null.",
+    schema: S({ grams: "NUMBER" }),
+  },
+  id_doc: {
+    prompt: "This is an Indian identity document (Aadhaar or PAN). Read the holder's name, date of birth (YYYY-MM-DD) and only the LAST 4 characters of the ID number. Never return the full ID number.",
+    schema: S({ docType: "STRING", name: "STRING", dob: "STRING", last4: "STRING" }),
+  },
+  bill: {
+    prompt: "This is an old jewellery purchase bill. Read the shop name, bill date (YYYY-MM-DD), the karat written for the item (like 22K), the item description and its net gold weight in grams.",
+    schema: S({ shop: "STRING", date: "STRING", karat: "STRING", item: "STRING", weightG: "NUMBER" }),
+  },
+  bis: {
+    prompt: "This is a screenshot of the BIS CARE app's hallmark verification result. Read the HUID (6 characters), article type, purity (like 22K916 or 18K750), gross weight in grams, date of hallmarking (YYYY-MM-DD), the assaying and hallmarking centre name, and the jeweller registration number.",
+    schema: S({ huid: "STRING", articleType: "STRING", purity: "STRING", grossWeightG: "NUMBER", hallmarkDate: "STRING", ahc: "STRING", jewellerReg: "STRING" }),
+  },
+  report: {
+    prompt: "This is a gold purity test report from a lab, or the result screen or printout of a karat meter (XRF). Read the gold purity as a percentage (like 91.65), the report or test number, the lab or machine name, and the date (YYYY-MM-DD).",
+    schema: S({ purityPct: "NUMBER", reportNo: "STRING", lab: "STRING", date: "STRING" }),
+  },
+};
+
+export async function readPhoto(env: Env, kind: keyof typeof READERS, mime: string, base64: string): Promise<Record<string, any>> {
+  if (!env.GEMINI_API_KEY) throw new HttpError(503, "photo reading is not set up yet (GEMINI_API_KEY missing)");
+  const reader = READERS[kind];
+  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  let r: Response;
+  try {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{ parts: [{ inline_data: { mime_type: mime, data: base64 } }, { text: reader.prompt }] }],
+        generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: reader.schema },
+      }),
+    });
+  } catch { throw new HttpError(502, "could not reach the photo reader; try again"); }
+  if (!r.ok) throw new HttpError(502, `photo reader error (${r.status}); retake the photo or try again`);
+  const j: any = await r.json();
+  const text = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
+  try { return JSON.parse(text); } catch { throw new HttpError(422, "could not read the photo clearly; retake it straight on, in good light"); }
+}
