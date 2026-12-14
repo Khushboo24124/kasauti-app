@@ -39,7 +39,7 @@ export function VoiceNote({ disabled, onData }: { disabled?: boolean; onData: (d
 export type FileRef = { id: string; kind: string; mime: string; url: string; at: string; meta?: any };
 const KIND: Record<string, string> = { photo: "Piece", video: "Video", scale: "On the mat", view: "Mat, other angle", weight: "Weight", less: "Stones / dirt", bill: "Old bill", bis: "BIS CARE", report: "Test report", machine_video: "Machine video", test_photo: "Test photo", voice: "Voice note", after: "Weight after test", release_weight: "Weight at release", release_photo: "Release photo", melt: "Melting", id_doc: "ID document", out_weight: "Weight out", out_photo: "Photo out", back_weight: "Weight back", back_photo: "Photo back", melt_weight: "Melted weight", melt_report: "Melt report" };
 export function Gallery({ files, only, article, onRemove }: { files: FileRef[]; only?: string[]; article?: string; onRemove?: (f: FileRef) => void }) {
-  const list = files.filter(f => (!only || only.includes(f.kind)) && (!article || f.meta?.articleId === article));
+  const list = files.filter(f => (!only || only.includes(f.kind)) && (!article || (f.meta?.articleId ?? "A1") === article));
   if (!list.length) return null;
   return <div className="row wrap" style={{ gap: 8 }}>
     {list.map(f => <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="card flat" style={{ padding: 6, width: 112, textDecoration: "none", color: "inherit" }}>

@@ -13,7 +13,7 @@ import { saveFile, filesOf, logEvent, eventsOf, removeFile } from "../lib/eviden
 import { readPhoto } from "../services/vision";
 import { sendOtp, newCode, sha256, OTP_MINUTES } from "../services/otp";
 import { parseDec, fmtMg, fmtBp, fmtPaise, abs, mg as parseMg } from "../domain/units";
-import { GRADES, HUID_RE, normHuid, karatToBp, rateAt, type KaratRates } from "../domain/gold";
+import { GRADES, HUID_RE, normHuid, karatToBp, rateAt, tableFrom24, type KaratRates } from "../domain/gold";
 import { oldGold, newItem, exchangeBalance } from "../domain/exchange";
 import { pledge } from "../domain/loan";
 import { measureOnMat, type FoundQr } from "../domain/measure";
@@ -45,7 +45,19 @@ type Deal = { row: any; data: any };
 async function load(sql: Sql, shopId: string | null, id: string): Promise<Deal> {
   const [row] = shopId ? await sql`select * from deals where id = ${id} and shop_id = ${shopId}` : await sql`select * from deals where id = ${id}`;
   if (!row) throw new HttpError(404, "deal not found");
-  return { row, data: row.data ?? {} };
+  return { row, data: upgrade(row.data ?? {}) };
+}
+/** Deals recorded before several pieces per deal: their single piece becomes piece 1, their 24K rates a karat table. */
+function upgrade(data: any) {
+  if (!data.articles) {
+    const a: any = { id: "A1", kind: data.itemKind ?? "jewellery" };
+    for (const k of ["bill", "huid", "weight", "test", "sentOut", "sentBy", "afterCheck", "releaseCheck"]) if (data[k] !== undefined) { a[k] = data[k]; delete data[k]; }
+    if (data.size) { a.size = { mm: data.size.mm, scaleId: data.size.scaleId, files: {} }; delete data.size; }
+    delete data.estimate;
+    data.articles = [a]; data.nextArticle = 1; data.meltConsents = data.meltConsents ?? [];
+  }
+  if (data.rates && !data.rates.table && data.rates.buy24) data.rates = { table: tableFrom24(BigInt(data.rates.buy24), BigInt(data.rates.sell24)), setAt: data.rates.setAt };
+  return data;
 }
 async function save(sql: Sql, id: string, data: any) {
   data.itemKind = (data.articles ?? []).map((a: any) => a.kind).join(", ") || "jewellery";
@@ -72,7 +84,8 @@ export async function customerOf(sql: Sql, id: string) {
 type F = { kind: string; meta: any };
 /** How many uploads of each kind an article has (counted from the files, so a removed upload no longer counts). */
 export const countsOf = (files: F[], aid: string) => {
-  const n = (k: string) => files.filter(f => f.kind === k && f.meta?.articleId === aid).length;
+  // uploads from before several pieces per deal have no piece id: they belong to piece 1
+  const n = (k: string) => files.filter(f => f.kind === k && (f.meta?.articleId ?? "A1") === aid).length;
   return { photos: n("photo"), video: n("video"), views: n("view"), selfPhotos: n("test_photo"), voice: n("voice"), machineVideo: n("machine_video"), releasePhotos: n("release_photo"), meltPhotos: n("melt") };
 };
 
