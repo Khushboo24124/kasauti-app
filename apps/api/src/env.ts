@@ -18,7 +18,8 @@ export type Shop = {
   melt_loss_mg_per_g: number; refining_bp: number; margin_bp: number; making_bp: number; ltv_bp: number; interest_bp_month: number;
 };
 
-export type AppEnv = { Bindings: Env; Variables: { sql: Sql; shop: Shop } };
+export type Account = { id: string; phone: string; name: string; address: string | null; ai_day: string | null; ai_count: number };
+export type AppEnv = { Bindings: Env; Variables: { sql: Sql; shop: Shop; account: Account } };
 
 export const secretOf = (env: Env) => {
   if (!env.SIGNING_SECRET || env.SIGNING_SECRET.length < 32) throw new Error("SIGNING_SECRET is missing or too short");

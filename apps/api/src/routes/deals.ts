@@ -209,6 +209,8 @@ export async function dealView(sql: Sql, env: Env, shop: Shop, id: string) {
     data: { ...data, articles: (data.articles ?? []).map((a: any) => ({ ...a, label: articleLabel(data, a), counts: countsOf(files, a.id), meltApproved: meltApproved(data, a.id) })) },
     result: row.result, signed: !!row.signature, viewKey: row.view_key, copilotKey: row.copilot_key, isDemo: shop.is_demo, removable,
     files, customerFiles: await filesOf(sql, env, "customer", cu.id, ["id_doc"]), events: await eventsOf(sql, "deal", id),
+    concerns: (await sql`select k.id, k.file_id, k.message, k.reply, k.replied_at, k.created_at, a.name from concerns k join customer_accounts a on a.id = k.account_id where k.deal_id = ${id} order by k.created_at`)
+      .map((k: any) => ({ id: k.id, fileId: k.file_id, message: k.message, reply: k.reply, repliedAt: k.replied_at, at: k.created_at, by: k.name })),
     checklist: checklist(row, data, cu, files), createdAt: row.created_at,
   };
 }

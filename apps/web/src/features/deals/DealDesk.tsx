@@ -94,6 +94,7 @@ export function DealDesk({ id }: { id: string }) {
       </div>
       {d.isDemo && <div className="demo-banner">Demo shop: buttons marked SIMULATED use sample readings, not real photos.</div>}
       {D.blocked && <div className="err card">{D.blocked}</div>}
+      {d.concerns?.length > 0 && <CustomerMessages d={d} reload={reload} />}
       {d.paused && <div className="err card">The family co-pilot paused this deal. Wait for them to resume it, or stop the deal.</div>}
 
       {/* progress: every step as a small dot, the current one named */}
@@ -382,5 +383,29 @@ function StopDeal({ call, Err }: any) {
       <input className="in" placeholder="Why (customer disagreed, wants it back...)" value={reason} onChange={e => setReason(e.target.value)} />
       <button className="btn ghost" onClick={() => reason.trim() && confirm("Stop this deal and return the jewellery?") && call("stop", "/stop", { reason })}>Stop deal</button></div>}
     <Err at="stop" />
+  </div>;
+}
+
+// Messages the customer sent from the customer app ("something looks wrong"). Replying changes nothing in the record.
+function CustomerMessages({ d, reload }: { d: any; reload: () => void }) {
+  const [reply, setReply] = useState<Record<string, string>>({});
+  const [err, setErr] = useState<string | null>(null);
+  const send = async (id: string) => {
+    setErr(null);
+    try { await shopApi(`/shop/concerns/${id}/reply`, { body: { reply: reply[id] ?? "" } }); setReply({ ...reply, [id]: "" }); reload(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const open = d.concerns.filter((k: any) => !k.reply).length;
+  return <div className="card stack" style={{ borderColor: open ? "var(--unfair)" : undefined }}>
+    <b>Customer says something looks wrong{open ? ` (${open} waiting for your reply)` : ""}</b>
+    {d.concerns.map((k: any) => <div key={k.id} className="small stack" style={{ gap: 4, borderBottom: "1px dashed #E5D9C3", paddingBottom: 6 }}>
+      <div><b>{k.by}</b> <span className="tiny muted">{new Date(k.at).toLocaleString("en-IN")}</span>: {k.message}{k.fileId ? <> · <a href={d.files.find((f: any) => f.id === k.fileId)?.url} target="_blank" rel="noreferrer">see the file</a></> : ""}</div>
+      {k.reply ? <div><b>You replied</b>: {k.reply}</div> : <div className="row" style={{ gap: 8 }}>
+        <input className="in" placeholder="Reply to the customer" value={reply[k.id] ?? ""} onChange={e => setReply({ ...reply, [k.id]: e.target.value })} />
+        <button className="btn sm" onClick={() => send(k.id)}>Reply</button>
+      </div>}
+    </div>)}
+    <div className="tiny muted">If something was uploaded wrongly, the customer must allow the change by OTP on that step. Every message and reply stays in the history.</div>
+    {err && <div className="err">{err}</div>}
   </div>;
 }

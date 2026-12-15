@@ -15,6 +15,7 @@ import { Scales } from "../features/scales/Scales";
 import { Stock, ItemPage } from "../features/stock/Stock";
 import { Huid } from "../features/huid/Huid";
 import { GoldOut } from "../features/goldout/GoldOut";
+import { MeApp } from "../features/me/MeApp";
 
 function screen(path: string) {
   const p = path.split("/").filter(Boolean);
@@ -38,6 +39,7 @@ export function App() {
   const token = useToken();
   const report = /^\/d\/([A-Za-z0-9]+)\/?$/.exec(path);
   if (report) return <Report id={report[1]} />;
+  if (path === "/me" || path.startsWith("/me/")) return <MeApp />;
   if (!token) return <div className="app wide"><Login /></div>;
   const s = screen(path);
   return <div className="app wide">{s.el}<Nav items={SECTIONS} active={SECTIONS.some(x => x.id === s.id) ? s.id : "home"} /></div>;

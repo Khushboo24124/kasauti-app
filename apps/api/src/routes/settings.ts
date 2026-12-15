@@ -11,6 +11,7 @@ export const karatTable = (s: Shop): KaratRates | null => s.karat_rates ?? (s.bu
 export const settings = new Hono<AppEnv>();
 
 const view = (s: Shop) => ({
+  qrCode: (s as any).qr_code,
   shop: { name: s.name, ownerName: s.owner_name, phone: s.phone, city: s.city, gstin: s.gstin, bisReg: s.bis_reg, isDemo: s.is_demo },
   rates: {
     sell24: s.sell_rate24_paise != null ? fmtPaise(s.sell_rate24_paise) : null, buy24: s.buy_rate24_paise != null ? fmtPaise(s.buy_rate24_paise) : null, setAt: s.rate_set_at,

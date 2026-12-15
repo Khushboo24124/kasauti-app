@@ -69,6 +69,17 @@ Anything not possible is left unticked with the reason.
 - [x] Customer refuses: deal stops, piece returned, recorded
 - [x] Evidence view for disputes and police enquiries
 
+## Customer app (/me)
+- [x] Customer signs in with name, mobile and address; the mobile is checked by OTP (demo OTP shown on screen until WhatsApp is connected; at most 5 OTPs an hour and 5 wrong tries per OTP)
+- [x] Separate customer sign-in: it cannot open the shop app, and the shop sign-in cannot open the customer app
+- [x] My records: every record from every Kasauti shop for the verified mobile number only; masked number, newest change first; "New" when the shop added or changed something since the customer last looked
+- [x] One record: the same signed report as the shop's (photos, weight, size, purity checks, voice notes, calculation, consents, timeline); updates by itself while the deal is going on; new photos and timeline lines marked
+- [x] Read-only: the customer can never upload, change or delete anything
+- [x] "Something looks wrong": a message to the shop about the whole record or one photo or document; the shop sees it on the deal and replies; both stay in the timeline; the record does not change
+- [x] When the shop is waiting for an OTP, the record says which one and warns: give it only at the counter; Kasauti never calls for an OTP
+- [x] Shop QR: every shop gets its own QR (Settings, printable). The customer scans it at the counter (in the app or with the phone camera) and sees the deal going on now for their number, plus earlier records at that shop
+- [x] Assistant (Gemini) opens from every screen: simple words, Hindi or English, answers from the customer's own records only, says when readings are SIMULATED, never judges the jeweller, no investment advice; when unsure it tells the customer to ask another jeweller, a BIS hallmarking centre or lab, or a family member they trust. At most 40 questions a day
+
 ## Kasauti measuring mat (A4)
 - [x] Printable A4 mat: a signed QR in each corner, ruler along the bottom and left side (horizontal and vertical), 10 cm test line
 - [x] Printed at exact size; the jeweller checks the 10 cm line with a ruler before the mat is accepted

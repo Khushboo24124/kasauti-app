@@ -1,5 +1,6 @@
 // Today's rates and the shop's terms. Each term appears as its own line on customer reports.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import QRCode from "qrcode";
 import { Header, Field } from "../../components/layout";
 import { shopApi, setToken } from "../../lib/session";
 import { useLoad } from "../../lib/useLoad";
@@ -68,7 +69,28 @@ export function Settings() {
           <div className="small muted">Print your own signed mat and check its 10 cm line with a ruler. Sizes of pieces are measured on it.</div>
           <button className="btn ghost" style={{ alignSelf: "flex-start" }} onClick={() => go("/settings/scales")}>Print or manage mats</button>
         </div>
+        {(data as any)?.qrCode && <ShopQr code={(data as any).qrCode} name={data!.shop.name} />}
       </div>
     </>
   );
+}
+
+/** The shop's own QR for the counter. Customers scan it in the Kasauti customer app to follow their records live. */
+function ShopQr({ code, name }: { code: string; name: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const url = `${location.origin}/me/shop/${code}`;
+  useEffect(() => { if (ref.current) QRCode.toCanvas(ref.current, url, { margin: 1, width: 220 }); }, [url]);
+  return <div className="card stack shop-qr">
+    <h3 style={{ margin: 0 }}>Your shop QR (for the counter)</h3>
+    <div className="small muted noprint">Print it and keep it at the counter. The customer scans it with the Kasauti customer app (or the phone camera) and sees, live, what you record for their mobile number. They can only read it; they cannot change anything.</div>
+    <div className="row wrap" style={{ gap: 16, alignItems: "center" }}>
+      <canvas ref={ref} style={{ width: 220, height: 220 }} />
+      <div className="stack" style={{ gap: 4 }}>
+        <b>{name}</b>
+        <div className="small">Scan to see your gold record</div>
+        <div className="tiny muted">Shop code {code}</div>
+      </div>
+    </div>
+    <button className="btn ghost noprint" style={{ alignSelf: "flex-start" }} onClick={() => { document.body.classList.add("print-qr"); print(); document.body.classList.remove("print-qr"); }}>Print</button>
+  </div>;
 }

@@ -50,6 +50,7 @@ export function Login() {
           {err && <div className="err">{err.m}</div>}
           <button className="btn block" disabled={busy} onClick={() => run(mode === "login" ? "/auth/login" : "/auth/register", f)}>{mode === "login" ? "Log in" : "Create shop"}</button>
         </div>
+        <button className="btn ghost block" onClick={() => go("/me")}>I am a customer: see my gold records</button>
       </div>
     </>
   );

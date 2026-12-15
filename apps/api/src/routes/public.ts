@@ -11,26 +11,31 @@ import { loadDeal, customerOf, checklist, approve, signingString, articleLabel, 
 export const pub = new Hono<AppEnv>();
 
 
+/** The record as the customer, the family co-pilot and the customer app see it: read-only, phone masked. */
+export async function publicDealView(sql: any, env: any, row: any, data: any, role: string, opts: { voice?: boolean } = {}) {
+  const [shop] = await sql`select name, city, gstin, bis_reg, is_demo, phone from shops where id = ${row.shop_id}`;
+  const cu = await customerOf(sql, row.customer_id);
+  const files = await filesOf(sql, env, "deal", row.id);
+  const verified = row.signature ? safeEqual(row.signature, await hmac(secretOf(env), signingString(row, row.signed, row.result))) : null;
+  const [loan] = row.mode === "pledge" ? await sql`select status, due_at, principal_paise from loans where deal_id = ${row.id}` : [];
+  return {
+    id: row.id, role, mode: row.mode, status: row.status, paused: row.paused, otpPurpose: row.otp_purpose, createdAt: row.created_at, updatedAt: row.updated_at,
+    shop: { name: shop.name, city: shop.city, gstin: shop.gstin, bisReg: shop.bis_reg, isDemo: shop.is_demo, ...(opts.voice ? { phone: shop.phone } : {}) },
+    customer: { name: cu.name, phone: `xxxxxx${String(cu.phone).slice(-4)}`, idDoc: cu.id_doc_type ? { type: cu.id_doc_type, last4: cu.id_last4 } : null },
+    copilot: row.copilot_name ? { name: row.copilot_name } : null,
+    data: { ...data, rates: undefined, articles: (data.articles ?? []).map((a: any) => ({ ...a, label: articleLabel(data, a), counts: countsOf(files, a.id) })) }, result: row.result, loan: loan ? { status: loan.status, dueAt: loan.due_at } : null,
+    files: opts.voice ? files : files.filter(f => f.kind !== "voice"),
+    events: await eventsOf(sql, "deal", row.id), signed: !!row.signature, verified, checklist: checklist(row, data, cu, files),
+  };
+}
+
 pub.get("/deals/:id", async c => {
   const sql = c.get("sql");
   const k = c.req.query("k") ?? "";
   const { row, data } = await loadDeal(sql, null, c.req.param("id").toUpperCase());
   const role = safeEqual(k, row.view_key) ? "customer" : row.copilot_key && safeEqual(k, row.copilot_key) ? "copilot" : null;
   if (!role) throw new HttpError(404, "deal not found");
-  const [shop] = await sql`select name, city, gstin, bis_reg, is_demo from shops where id = ${row.shop_id}`;
-  const cu = await customerOf(sql, row.customer_id);
-  const files = await filesOf(sql, c.env, "deal", row.id);
-  const verified = row.signature ? safeEqual(row.signature, await hmac(secretOf(c.env), signingString(row, row.signed, row.result))) : null;
-  const [loan] = row.mode === "pledge" ? await sql`select status, due_at, principal_paise from loans where deal_id = ${row.id}` : [];
-  return c.json({
-    id: row.id, role, mode: row.mode, status: row.status, paused: row.paused, otpPurpose: row.otp_purpose, createdAt: row.created_at,
-    shop: { name: shop.name, city: shop.city, gstin: shop.gstin, bisReg: shop.bis_reg, isDemo: shop.is_demo },
-    customer: { name: cu.name, phone: `xxxxxx${String(cu.phone).slice(-4)}`, idDoc: cu.id_doc_type ? { type: cu.id_doc_type, last4: cu.id_last4 } : null },
-    copilot: row.copilot_name ? { name: row.copilot_name } : null,
-    data: { ...data, rates: undefined, articles: (data.articles ?? []).map((a: any) => ({ ...a, label: articleLabel(data, a), counts: countsOf(files, a.id) })) }, result: row.result, loan: loan ? { status: loan.status, dueAt: loan.due_at } : null,
-    files: files.filter(f => f.kind !== "voice"),
-    events: await eventsOf(sql, "deal", row.id), signed: !!row.signature, verified, checklist: checklist(row, data, cu, files),
-  });
+  return c.json(await publicDealView(sql, c.env, row, data, role));
 });
 
 pub.post("/deals/:id/copilot", async c => {

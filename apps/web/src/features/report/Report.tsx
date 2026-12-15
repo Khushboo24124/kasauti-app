@@ -1,6 +1,6 @@
 // The handshake report: the same record for the shop, the customer and the family co-pilot.
 // The co-pilot's link can also pause, resume and approve while an OTP is waiting.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
 import { Header } from "../../components/layout";
 import { Checklist, Gallery, Msg, Timeline } from "../../components/ui";
@@ -11,30 +11,31 @@ import { MODE_LABEL, STATUS_LABEL, statusBadge } from "../customers/labels";
 
 const STEP_NAME: Record<string, string> = { pieces: "the list of jewellery", bill: "old bill and HUID", weight: "weight", photos: "photos", mat: "size on the mat", test: "purity test", deal: "new jewellery, loan amount and payment" };
 
-export function Report({ id }: { id: string }) {
+/** cust: the customer app shows the same record, loaded with the customer's sign-in, with its own panels on top. */
+export type CustView = { load: () => Promise<any>; top?: (r: any, reload: () => void) => ReactNode; newSince?: string | null };
+
+export function Report({ id, cust }: { id: string; cust?: CustView }) {
   const k = new URLSearchParams(location.search).get("k") ?? "";
   const [r, setR] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const qrRef = useRef<HTMLCanvasElement>(null);
-  useEffect(() => { if (r && qrRef.current) QRCode.toCanvas(qrRef.current, location.href, { margin: 0, width: 120 }); }, [r]);
-  const load = () => api<any>(`/deals/${id}?k=${encodeURIComponent(k)}`).then(setR, e => setErr(e.status === 404 ? "This link is not valid." : e.message));
-  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [id]); // eslint-disable-line
+  useEffect(() => { if (r && qrRef.current && !cust) QRCode.toCanvas(qrRef.current, location.href, { margin: 0, width: 120 }); }, [r]);
+  const load = () => (cust ? cust.load() : api<any>(`/deals/${id}?k=${encodeURIComponent(k)}`)).then(setR, e => setErr(e.status === 404 ? (cust ? "This record was not found for your mobile number." : "This link is not valid.") : e.message));
+  useEffect(() => { load(); const t = setInterval(load, cust ? 5000 : 10000); return () => clearInterval(t); }, [id]); // eslint-disable-line
   const act = async (action: string) => {
     setMsg(null);
     try { await api(`/deals/${id}/copilot`, { body: { k, action, note } }); setNote(""); setMsg({ text: action === "approve" ? "Approved" : action === "pause" ? "Paused: the shop cannot go on until you resume." : "Resumed" }); load(); }
     catch (e: any) { setMsg({ text: e.message, bad: true }); }
   };
-  if (err) return <div className="app"><Header sub="Kasauti report" /><div className="page"><div className="err">{err}</div></div></div>;
-  if (!r) return <div className="app"><Header sub="Kasauti report" /><div className="page muted">Loading...</div></div>;
+  if (err) return cust ? <div className="err">{err}</div> : <div className="app"><Header sub="Kasauti report" /><div className="page"><div className="err">{err}</div></div></div>;
+  if (!r) return cust ? <div className="muted">Loading...</div> : <div className="app"><Header sub="Kasauti report" /><div className="page muted">Loading...</div></div>;
   const D = r.data;
   const sim = D.simulated?.length > 0;
   const waiting = ["otp1", "result", "otp2", "melt", "unlock"].includes(r.otpPurpose);
   const done = ["approved", "closed", "pledged", "released"].includes(r.status);
-  return <div className="app wide">
-    <Header sub="Kasauti handshake report" />
-    <div className="page">
+  const body = <>
       {(r.shop.isDemo || sim) && <div className="sim-banner">{r.shop.isDemo ? "Demo shop. " : ""}{sim ? `SIMULATED readings: ${D.simulated.join(", ")}. This is a demo record, not a real result.` : ""}</div>}
       <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <div><h2 className="serif" style={{ marginBottom: 2 }}>{MODE_LABEL[r.mode]} · {(D.articles ?? []).length} piece{(D.articles ?? []).length === 1 ? "" : "s"}</h2>
@@ -43,6 +44,7 @@ export function Report({ id }: { id: string }) {
           <div className="tiny muted">Record {r.id} · started {when(r.createdAt)}</div></div>
         <span className={statusBadge(r.status, r.paused)}>{r.paused ? "Paused by co-pilot" : STATUS_LABEL[r.status]}</span>
       </div>
+      {cust?.top?.(r, load)}
       {r.signed && <div className={r.verified ? "badge green" : "badge red"} style={{ alignSelf: "flex-start" }}>{r.verified ? "Signed record: unchanged since the final OTP" : "Signature does not match: this record was changed"}</div>}
 
       {r.role === "copilot" && !["closed", "released", "stopped"].includes(r.status) && <div className="card stack" style={{ borderColor: "var(--gold)" }}>
@@ -82,13 +84,13 @@ export function Report({ id }: { id: string }) {
       </div>
       {!r.result && <div className="card stack"><h3 style={{ margin: 0 }}>Steps so far</h3><Checklist items={[...r.checklist.otp1, ...r.checklist.result, ...r.checklist.otp2]} /></div>}
       {r.result && <><h3 style={{ margin: "6px 0 0" }}>Calculation</h3><Calc r={r.result} /></>}
-      <div className="card stack"><h3 style={{ margin: 0 }}>Photos and documents</h3><Gallery files={r.files} /></div>
-      <div className="card stack"><h3 style={{ margin: 0 }}>Timeline</h3><Timeline events={r.events} /></div>
-      <div className="card row" style={{ gap: 14, alignItems: "center" }}>
+      <div className="card stack"><h3 style={{ margin: 0 }}>Photos and documents</h3><Gallery files={r.files} newSince={cust ? cust.newSince : undefined} /></div>
+      <div className="card stack"><h3 style={{ margin: 0 }}>Timeline</h3><Timeline events={r.events} newSince={cust ? cust.newSince : undefined} /></div>
+      {!cust && <div className="card row" style={{ gap: 14, alignItems: "center" }}>
         <canvas ref={qrRef} style={{ width: 120, height: 120 }} />
         <div className="small">Scan to open this record and check it is unchanged. The signature above is checked by the server every time the record is opened.</div>
-      </div>
+      </div>}
       <button className="btn ghost noprint" onClick={() => print()}>Print or save as PDF</button>
-    </div>
-  </div>;
+  </>;
+  return cust ? body : <div className="app wide"><Header sub="Kasauti handshake report" /><div className="page">{body}</div></div>;
 }

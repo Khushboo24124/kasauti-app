@@ -271,3 +271,5 @@ details.more summary::-webkit-details-marker { display: none; }
   .mat-sheet { position: absolute; left: 0; top: 0; overflow: visible; }
   @page { size: A4; margin: 0; }
 }
+
+@media print { body.print-qr .page > *:not(.shop-qr), body.print-qr .top { display: none !important; } body.print-qr .shop-qr { border: 0; box-shadow: none; } }

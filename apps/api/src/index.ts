@@ -13,6 +13,8 @@ import { loans } from "./routes/loans";
 import { stock } from "./routes/stock";
 import { goldOut } from "./routes/goldout";
 import { pub } from "./routes/public";
+import { custAuth, me } from "./routes/me";
+import { concerns } from "./routes/concerns";
 
 export type { Env } from "./env";
 
@@ -29,12 +31,14 @@ app.use("*", async (c, next) => {
 
 app.route("/auth", auth);
 app.route("/", pub);
+app.route("/cust", custAuth);
+app.route("/me", me);
 
 // everything under /api/shop needs a signed shop session
 app.use("/shop/*", async (c, next) => {
   const token = (c.req.header("authorization") ?? "").replace(/^Bearer\s+/i, "") || null;
   const id = await readToken(secretOf(c.env), token);
-  if (!id) throw new HttpError(401, "please log in again");
+  if (!id || !/^[0-9a-f-]{36}$/.test(id)) throw new HttpError(401, "please log in again");
   const [shop] = await c.get("sql")`select * from shops where id = ${id}`;
   if (!shop) throw new HttpError(401, "please log in again");
   c.set("shop", shop as Shop);
@@ -47,6 +51,7 @@ app.route("/shop/scales", scales);
 app.route("/shop/loans", loans);
 app.route("/shop/stock", stock);
 app.route("/shop/gold-out", goldOut);
+app.route("/shop/concerns", concerns);
 
 app.notFound(c => c.json({ error: "not found" }, 404));
 app.onError((err, c) => { const r = toResponse(err); return c.json(r.body, r.status as any); });

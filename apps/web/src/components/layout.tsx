@@ -2,11 +2,11 @@
 import type { ReactNode } from "react";
 import { go } from "../lib/router";
 
-export function Header({ sub, right }: { sub?: string; right?: ReactNode }) {
+export function Header({ sub, right, home = "/" }: { sub?: string; right?: ReactNode; home?: string }) {
   return (
     <div className="top">
       <div className="row">
-        <div className="brand" onClick={() => go("/")}>
+        <div className="brand" onClick={() => go(home)}>
           <div className="mark">क</div>
           <div><b>Kasauti</b><small>{sub ?? "Honest gold, on record"}</small></div>
         </div>
