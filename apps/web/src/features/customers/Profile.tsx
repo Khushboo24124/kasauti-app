@@ -34,7 +34,7 @@ export function Profile({ id }: { id: string }) {
           {c.idDoc ? <div className="small">
             {c.idDoc.type.toUpperCase()} ending {c.idDoc.last4 ?? "?"} · born {c.idDoc.dob} · age {c.idDoc.age}
             {c.idDoc.minor && <div className="err">Under 18: old gold cannot be bought from, or pledged by, this customer.</div>}
-          </div> : <div className="small" style={{ color: "var(--unfair)" }}>Not on file. Required for every deal: sale, exchange and gold loan.</div>}
+          </div> : <div className="small" style={{ color: "#8A5A00" }}>Not on file. Optional in this prototype; without it the customer's age is not checked, and the report says so.</div>}
           <div className="tiny muted">Only the date of birth and the last 4 digits are kept as text. The photo is stored privately as evidence.</div>
           <div className="row wrap" style={{ gap: 8 }}>
             <Pick label={busy ? "Reading the ID..." : c.idDoc ? "Replace ID photo" : "Photo of ID"} max={2400} disabled={busy} onData={u => idDoc(u)} />
@@ -83,7 +83,7 @@ function NewDeal({ customer, mode }: { customer: any; mode: "sell" | "exchange" 
     } catch (x: any) { setE({ text: x.message, field: x.field }); }
   };
   return <div className="stack">
-    {!customer.idDoc && <div className="sim-banner">Add the customer's Aadhaar / PAN above first: it is required for every deal.</div>}
+    {!customer.idDoc && <div className="sim-banner">No ID on file: the deal can go on, but the customer's age (18+) is not checked and the report will say so.</div>}
     {docsNeeded && <div className="tiny muted">A gold loan also needs the old bill of each piece; it is read inside the deal.</div>}
     <div className="grid3">
       <Field label="Item"><select className="in" value={f.itemKind} onChange={x => setF({ ...f, itemKind: x.target.value })}>{KINDS.map(k => <option key={k}>{k}</option>)}</select></Field>
@@ -103,6 +103,6 @@ function NewDeal({ customer, mode }: { customer: any; mode: "sell" | "exchange" 
     </div> : <div className="tiny muted">Customer only: OTPs and the final report go to the customer.</div>}
     {e && !["copilotName", "copilotPhone"].includes(e.field ?? "") && <Msg text={e.text} bad />}
     <div className="tiny muted">More pieces can be added inside the deal, before the consent to test.</div>
-    <button className="btn gold" disabled={!customer.idDoc} onClick={start}>Start {MODE_LABEL[mode].toLowerCase()}</button>
+    <button className="btn gold" onClick={start}>Start {MODE_LABEL[mode].toLowerCase()}</button>
   </div>;
 }

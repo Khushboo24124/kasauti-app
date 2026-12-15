@@ -30,7 +30,7 @@ with sync_playwright() as p:
     pg.get_by_label("Name").fill("Kamla Devi"); pg.get_by_label("Mobile (10 digits)").fill("9876543210"); pg.get_by_label("Address").fill("Main Road, Ranchi")
     pg.click("text=Save customer"); pg.wait_for_timeout(900)
     pg.get_by_role("button", name="Old gold exchange", exact=True).last.click()
-    assert pg.get_by_role("button", name=re.compile("^Start old gold exchange")).is_disabled(), "deal must need the ID"
+    assert "age (18+) is not checked" in pg.inner_text("body"), "no-ID note missing"
     demo(pg, "ID"); step(pg, "04-profile")
     pg.check("text=Add a family co-pilot")
     pg.get_by_label("Family member's name").fill("Ravi"); pg.get_by_label("WhatsApp number").fill("9123456789"); pg.get_by_label("Relation").fill("son")

@@ -38,7 +38,7 @@ export const SIM: Record<string, any> = {
   after: { grams: 10.235 }, release_weight: { grams: 10.236 },
 };
 
-const docsMandatory = () => true;                    // ID (Aadhaar / PAN) for every deal
+const docsMandatory = () => false;                   // ID (Aadhaar / PAN): optional in the prototype (team decision); without it the age is not checked
 const billMandatory = (mode: string) => mode === "pledge"; // old bill: optional for sale and exchange; loan still to be decided, kept required
 
 type Deal = { row: any; data: any };
@@ -94,8 +94,9 @@ export function checklist(row: any, data: any, cu: any, files: F[]) {
   const age = cu?.dob ? ageOn(new Date(cu.dob).toISOString(), new Date().toISOString()) : null;
   const arts: any[] = data.articles ?? [];
   const otp1: [string, boolean][] = [
-    ["Customer ID (Aadhaar / PAN) on file", !docsMandatory() || !!cu?.dob],
-    ["Customer is 18 or older", age !== null && age >= 18],
+    ...(docsMandatory() ? [["Customer ID (Aadhaar / PAN) on file", !!cu?.dob] as [string, boolean]] : []),
+    // age can only be checked from an ID; without one the deal goes on and the report says the age was not checked
+    ...(age !== null ? [["Customer is 18 or older", age >= 18] as [string, boolean]] : []),
     ["At least one piece of jewellery added", arts.length > 0],
   ];
   for (const a of arts) {
@@ -209,7 +210,7 @@ deals.post("/", async c => {
   if (!cu || cu.shop_id !== shop.id) throw new HttpError(404, "customer not found");
   const table = karatTable(shop);
   if (!table) throw new HttpError(409, "set today's rates in Settings first");
-  if (!cu.dob) throw new HttpError(409, "add the customer's Aadhaar / PAN on the profile first: it is required for every deal");
+  if (docsMandatory() && !cu.dob) throw new HttpError(409, "add the customer's Aadhaar / PAN on the profile first: it is required for every deal");
   const channel = b.otpChannel === "sms" ? "sms" : "whatsapp";
   let cpName: string | null = null, cpPhone: string | null = null;
   if (b.copilot) {
@@ -231,7 +232,8 @@ deals.post("/", async c => {
   await sql`insert into deals (id, shop_id, customer_id, section, mode, otp_channel, copilot_name, copilot_phone, copilot_key, view_key, data)
     values (${id}, ${shop.id}, ${cu.id}, ${mode === "pledge" ? "loan" : "exchange"}, ${mode}, ${channel}, ${cpName}, ${cpPhone}, ${cpName ? randomId(16) : null}, ${randomId(16)}, ${sql.json(data)})`;
   await logEvent(sql, shop.id, owner(id), "jeweller", "started", `${sectionName(mode)}; OTP by ${channel}${cpName ? `; family co-pilot ${cpName}` : "; customer only"}`);
-  if (ageOn(new Date(cu.dob).toISOString(), new Date().toISOString()) < 18) {
+  if (!cu.dob) await logEvent(sql, shop.id, owner(id), "system", "no-id", "ID not provided: age not checked");
+  else if (ageOn(new Date(cu.dob).toISOString(), new Date().toISOString()) < 18) {
     await save(sql, id, { ...data, blocked: "Customer is under 18: gold cannot be bought from or pledged by a minor" });
     await logEvent(sql, shop.id, owner(id), "system", "blocked", "customer under 18");
   }

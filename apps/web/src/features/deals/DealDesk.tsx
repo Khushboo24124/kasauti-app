@@ -83,8 +83,8 @@ export function DealDesk({ id }: { id: string }) {
       {d.paused && <div className="err card">The family co-pilot paused this deal. Wait for them to resume it from their link, or stop the deal and return the jewellery.</div>}
       <Err at="rm" />
 
-      <Step n={++n} title="Customer ID (Aadhaar / PAN)" done={!!d.customer.idDoc}>
-        <div className="small">{d.customer.idDoc ? `${d.customer.idDoc.type.toUpperCase()} ending ${d.customer.idDoc.last4}, born ${String(d.customer.idDoc.dob).slice(0, 10)}` : <>Not on file: required for every deal. <a href={`/customers/${d.customer.id}`} onClick={e => { e.preventDefault(); go(`/customers/${d.customer.id}`); }}>Add it on the profile</a>.</>}</div>
+      <Step n={++n} title="Customer ID (Aadhaar / PAN, optional)" done={!!d.customer.idDoc} note="Optional">
+        <div className="small">{d.customer.idDoc ? `${d.customer.idDoc.type.toUpperCase()} ending ${d.customer.idDoc.last4}, born ${String(d.customer.idDoc.dob).slice(0, 10)}` : <>Not on file: age not checked. <a href={`/customers/${d.customer.id}`} onClick={e => { e.preventDefault(); go(`/customers/${d.customer.id}`); }}>Add it on the profile</a>.</>}</div>
       </Step>
 
       <Step n={++n} title="Jewellery in this deal" done={ck.otp1Ready && (!D.otp1At || arts.every(artDone))}>

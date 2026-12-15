@@ -29,7 +29,8 @@ expect(call("/shop/settings/rates", {"karats": {**{k: {"buy": b, "sell": s} for 
 
 # ---- customer: ID is required for every deal ----
 s, cu = call("/shop/customers", {"name": "Kamla Devi", "phone": "9876543210", "address": "Main Road, Ranchi"}); C = cu["id"]
-expect(call("/shop/deals", {"customerId": C, "mode": "exchange", "itemKind": "bangle"}), 409, "deal without ID refused", "aadhaar")
+d0 = expect(call("/shop/deals", {"customerId": C, "mode": "exchange", "itemKind": "bangle"}), 201, "deal without ID allowed (optional in prototype)")
+ok(not any("18 or older" in t for t, _ in call(f"/shop/deals/{d0['id']}")[1]["checklist"]["otp1"]), "no age check without ID")
 p = expect(call(f"/shop/customers/{C}/id-document", {"dataUrl": img(), "simulate": True}), 200, "ID read")
 idf = [f for f in p["files"] if f["kind"] == "id_doc"][0]["id"]
 p = expect(call(f"/shop/customers/{C}/files/{idf}/remove", {}), 200, "wrong ID photo removed"); ok(p["idDoc"] is None, "ID details cleared after removal")

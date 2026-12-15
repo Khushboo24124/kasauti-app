@@ -37,7 +37,7 @@ export function Report({ id }: { id: string }) {
       <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <div><h2 className="serif" style={{ marginBottom: 2 }}>{MODE_LABEL[r.mode]} · {(D.articles ?? []).length} piece{(D.articles ?? []).length === 1 ? "" : "s"}</h2>
           <div className="small muted">{r.shop.name}, {r.shop.city}{r.shop.gstin ? ` · GSTIN ${r.shop.gstin}` : ""}{r.shop.bisReg ? ` · BIS reg ${r.shop.bisReg}` : ""}</div>
-          <div className="small muted">Customer {r.customer.name} ({r.customer.phone}){r.customer.idDoc ? ` · ${r.customer.idDoc.type.toUpperCase()} ending ${r.customer.idDoc.last4}` : ""}{r.copilot ? ` · family co-pilot ${r.copilot.name}` : ""}</div>
+          <div className="small muted">Customer {r.customer.name} ({r.customer.phone}){r.customer.idDoc ? ` · ${r.customer.idDoc.type.toUpperCase()} ending ${r.customer.idDoc.last4}` : " · ID not provided, age not checked"}{r.copilot ? ` · family co-pilot ${r.copilot.name}` : ""}</div>
           <div className="tiny muted">Record {r.id} · started {when(r.createdAt)}</div></div>
         <span className={statusBadge(r.status, r.paused)}>{r.paused ? "Paused by co-pilot" : STATUS_LABEL[r.status]}</span>
       </div>
