@@ -44,7 +44,7 @@ pub.post("/deals/:id/copilot", async c => {
   else if (b.action === "resume") { await sql`update deals set paused = false where id = ${row.id}`; await logEvent(sql, row.shop_id, who, "copilot", "resumed", note); }
   else if (b.action === "approve") {
     if (row.paused) throw new HttpError(409, "resume the deal first");
-    if (!["otp1", "otp2", "melt"].includes(row.otp_purpose)) throw new HttpError(409, "nothing is waiting for approval right now");
+    if (!["otp1", "result", "otp2", "melt", "unlock"].includes(row.otp_purpose)) throw new HttpError(409, "nothing is waiting for approval right now");
     await approve(sql, c.env, row, row.otp_purpose, "copilot");
   } else throw new HttpError(400, "unknown action");
   return c.json({ ok: true });

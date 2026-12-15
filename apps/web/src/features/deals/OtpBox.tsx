@@ -4,17 +4,17 @@ import { useState } from "react";
 import { shopApi } from "../../lib/session";
 import { Msg } from "../../components/ui";
 
-const WHAT: Record<string, string> = { otp1: "consent-to-test OTP", melt: "consent-to-melt OTP", otp2: "final OTP", release: "release OTP" };
-export function OtpBox({ deal, purpose, ready, setData, articleIds }: { deal: any; purpose: "otp1" | "melt" | "otp2" | "release"; ready: boolean; setData: (d: any) => void; articleIds?: string[] }) {
+const WHAT: Record<string, string> = { otp1: "OTP to agree to testing", result: "OTP to accept the result", melt: "OTP to agree to melting", otp2: "final OTP", release: "release OTP", unlock: "OTP to allow the change" };
+export function OtpBox({ deal, purpose, ready, setData, articleIds, step }: { deal: any; purpose: "otp1" | "result" | "melt" | "otp2" | "release" | "unlock"; ready: boolean; setData: (d: any) => void; articleIds?: string[]; step?: string }) {
   const [sent, setSent] = useState<any>(null);
   const [otp, setOtp] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const waiting = deal.otpPurpose === purpose && (purpose !== "melt" || (deal.data.pendingMelt ?? []).join() === (articleIds ?? []).join());
+  const waiting = deal.otpPurpose === purpose && (purpose !== "melt" || (deal.data.pendingMelt ?? []).join() === (articleIds ?? []).join()) && (purpose !== "unlock" || deal.data.pendingUnlock === step);
   const send = async () => {
     setBusy(true); setMsg(null);
     try {
-      const r = await shopApi<any>(`/shop/deals/${deal.id}/otp`, { body: { purpose, articleIds } }); setSent(r);
+      const r = await shopApi<any>(`/shop/deals/${deal.id}/otp`, { body: { purpose, articleIds, step } }); setSent(r);
       setData(await shopApi(`/shop/deals/${deal.id}`));
     } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
   };
@@ -25,8 +25,8 @@ export function OtpBox({ deal, purpose, ready, setData, articleIds }: { deal: an
   };
   const channel = deal.otpChannel === "sms" ? "SMS" : "WhatsApp";
   return <div className="stack">
-    <button className="btn gold" disabled={!ready || busy} onClick={send}>{waiting ? `Send the ${WHAT[purpose]} again` : `Send ${WHAT[purpose]} by ${channel}`}</button>
-    {!ready && <div className="tiny muted">Finish the list above first.</div>}
+    <button className="btn gold" style={{ alignSelf: "flex-start" }} disabled={!ready || busy} onClick={send}>{waiting ? `Send the ${WHAT[purpose]} again` : `Send ${WHAT[purpose]} by ${channel}`}</button>
+    {!ready && purpose !== "unlock" && <div className="tiny muted">Finish the list above first.</div>}
     {sent && <div className="card flat stack">
       {sent.sent ? <div className="small">Sent to the customer by {sent.how}.</div> : <>
         <div className="small"><b>{sent.how}.</b> Demo OTP: <b style={{ fontSize: 18, letterSpacing: 2 }}>{sent.demoOtp}</b></div>

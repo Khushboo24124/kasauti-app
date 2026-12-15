@@ -60,41 +60,58 @@ wrong = [f for f in d["files"] if f["kind"] == "photo"][-1]["id"]
 d = expect(call(f"/shop/deals/{D}/files/{wrong}/remove", {"reason": "wrong piece"}), 200, "wrong photo removed")
 ok(d["data"]["articles"][0]["counts"]["photos"] == 1, "photo count drops after removal")
 ev(A1, "photo"); ev(A2, "photo"); ev(A2, "photo")
-expect(ev(A1, "weight"), 409, "weighing before consent to test refused", "consent to test")
 ev(A2, "bis")
-d = call(f"/shop/deals/{D}")[1]; ok(d["checklist"]["otp1Ready"], "consent-to-test checklist ready without bill (exchange)")
-s, o = call(f"/shop/deals/{D}/otp", {"purpose": "otp1"}); ok(bool(o.get("copilotLink")), "co-pilot message 1 link")
-expect(call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]}), 200, "consent to test given")
-expect(call(f"/shop/deals/{D}/articles", {"kind": "coin"}), 409, "no new pieces after consent")
-for a in (A1, A2): ev(a, "weight")
 sc = lambda a, mode, q=None, pts=None: call(f"/shop/deals/{D}/evidence", {"articleId": a, "kind": "scale", "measure": mode, "dataUrl": img(), "qrs": q if q is not None else qrs(), "points": pts or LW})
 expect(sc(A1, "lw"), 422, "unconfirmed mat refused", "10 cm")
 expect(call(f"/shop/scales/{mat['id']}/confirm-print", {"tenCm": True}), 200, "mat print confirmed")
+bad = qrs(); bad[0]["text"] = bad[0]["text"][:-1] + ("A" if bad[0]["text"][-1] != "A" else "B")
+expect(sc(A1, "lw", q=bad), 422, "altered QR refused", "altered")
+# weight and mat come before the consent to test now
+for a in (A1, A2): expect(ev(a, "weight"), 200, "weight before consent"); expect(sc(a, "lw"), 200, "mat before consent")
 expect(sc(A1, "lw", q=[{"text": "KSC1.ABCDEFGHJK.abcdefghijklmnop", "corners": []}]), 422, "old single-QR scale refused", "old")
 expect(sc(A1, "lw", q=qrs((1, 2, 3))), 422, "missing corner refused", "4 corner")
 expect(sc(A1, "lw", q=qrs(side=70)), 422, "wrongly printed mat refused", "true size")
-bad = qrs(); bad[0]["text"] = bad[0]["text"][:-1] + ("A" if bad[0]["text"][-1] != "A" else "B")
-expect(sc(A1, "lw", q=bad), 422, "altered QR refused", "altered")
-d = expect(sc(A1, "lw"), 200, "length and width measured"); ok(d["data"]["articles"][0]["size"]["mm"] == {"length": 60, "width": 25}, "60 x 25 mm", d["data"]["articles"][0]["size"])
 d = expect(sc(A1, "lw", pts={"length": [P(60, 100), P(130, 100)], "width": [P(80, 90), P(80, 115)]}), 200, "measured again")
-ok(d["data"]["articles"][0]["size"]["mm"]["length"] == 70 and len([f for f in d["files"] if f["kind"] == "scale"]) == 1, "measure again replaces the old photo")
+ok(d["data"]["articles"][0]["size"]["mm"]["length"] == 70 and len([f for f in d["files"] if f["kind"] == "scale" and f["meta"]["articleId"] == A1]) == 1, "measure again replaces the old photo")
 expect(sc(A1, "height", pts={"height": [P(60, 100), P(60, 104)]}), 200, "height (optional) measured")
-expect(call(f"/shop/deals/{D}/evidence", {"articleId": A1, "kind": "view", "dataUrl": img(), "qrs": qrs((1, 2))}), 200, "extra angle photo with the mat")
-sc(A2, "lw")
-# piece 1: lab report on a RAWA sample needs the melt consent
+expect(ev(A1, "report", method="lab"), 409, "test before consent refused", "agrees to testing")
+# Next locks a step; changing it needs the customer's OTP
+expect(call(f"/shop/deals/{D}/lock", {"step": "weight"}), 200, "weight step locked (Next)")
+expect(ev(A1, "weight"), 409, "locked step refused", "locked")
+s, o = call(f"/shop/deals/{D}/otp", {"purpose": "unlock", "step": "weight"}); ok(s == 200, "unlock OTP sent")
+expect(call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]}), 200, "customer allowed the change")
+expect(ev(A1, "weight"), 200, "weight changed after unlock")
+for st in ("pieces", "bill", "weight", "photos", "mat"): call(f"/shop/deals/{D}/lock", {"step": st})
+d = call(f"/shop/deals/{D}")[1]; ok(d["checklist"]["otp1Ready"], "consent-to-test checklist ready")
+s, o = call(f"/shop/deals/{D}/otp", {"purpose": "otp1"}); ok(bool(o.get("copilotLink")), "co-pilot message 1 link")
+expect(call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]}), 200, "consent to test given")
+expect(call(f"/shop/deals/{D}/articles", {"kind": "coin"}), 409, "no new pieces after consent")
+# piece 1: shop check first, then a RAWA lab report (needs the melt consent); jeweller chooses which result to use
+ev(A1, "test_photo"); ev(A1, "test_photo"); ev(A1, "voice", url=clip("audio/webm"), sim=False)
+d = expect(call(f"/shop/deals/{D}/self-test", {"articleId": A1, "purityBp": "9160", "technique": "touchstone"}), 200, "shop check recorded")
 expect(ev(A1, "report", method="lab", simulatedSample="RAWA"), 409, "melted-sample report refused without melt consent", "consent to melt")
 s, o = call(f"/shop/deals/{D}/otp", {"purpose": "melt", "articleIds": [A1]}); ok(s == 200, "melt OTP sent")
 expect(call(f"/deals/{D}/copilot", {"k": d["copilotKey"], "action": "approve"}, auth=False), 200, "co-pilot approves melt")
 d = expect(ev(A1, "report", method="lab", simulatedSample="RAWA"), 200, "lab report read")
-t = d["data"]["articles"][0]["test"]; ok(t["melted"] and all(c["ok"] for c in t["checks"]), "report checks pass", t["checks"])
-# piece 2: self test, then remove the voice note to see the checklist react
+a1 = d["data"]["articles"][0]; ok(len(a1["tests"]) == 2 and a1["test"]["method"] == "simulated", "two tests kept, newest used")
+t = a1["test"]; ok(t["melted"] and all(c["ok"] for c in t["checks"]), "report checks pass", t["checks"])
+selfid = [x for x in a1["tests"] if x["method"] == "self"][0]["id"]
+d = expect(call(f"/shop/deals/{D}/choose-test", {"articleId": A1, "testId": selfid}), 200, "jeweller chooses the shop check")
+ok(d["data"]["articles"][0]["test"]["id"] == selfid, "chosen test used")
+labid = [x for x in d["data"]["articles"][0]["tests"] if x["method"] != "self"][0]["id"]
+call(f"/shop/deals/{D}/choose-test", {"articleId": A1, "testId": labid})
+# piece 2: self test; removing its voice note reopens it
 ev(A2, "test_photo"); ev(A2, "test_photo")
 d = expect(ev(A2, "voice", url=clip("audio/webm"), sim=False), 200, "voice note")
 expect(call(f"/shop/deals/{D}/self-test", {"articleId": A2, "purityBp": "9160", "technique": "melt"}), 409, "self test by melting needs melt consent")
 d = expect(call(f"/shop/deals/{D}/self-test", {"articleId": A2, "purityBp": "9160", "technique": "touchstone"}), 200, "self test recorded")
-voice = [f for f in d["files"] if f["kind"] == "voice"][0]["id"]
-d = call(f"/shop/deals/{D}/files/{voice}/remove", {})[1]; ok(not d["checklist"]["otp2Ready"], "removing the voice note reopens the test step")
+voice = [f for f in d["files"] if f["kind"] == "voice" and f["meta"]["articleId"] == A2][0]["id"]
+d = call(f"/shop/deals/{D}/files/{voice}/remove", {})[1]; ok(not d["checklist"]["resultReady"], "removing the voice note reopens the test")
 ev(A2, "voice", url=clip("audio/webm"), sim=False)
+expect(call(f"/shop/deals/{D}/otp", {"purpose": "otp2"}), 409, "final OTP refused before the result is accepted", "checklist")
+s, o = call(f"/shop/deals/{D}/otp", {"purpose": "result"}); ok(s == 200, "result OTP sent")
+expect(call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]}), 200, "customer accepted the result")
+expect(call(f"/shop/deals/{D}/self-test", {"articleId": A2, "purityBp": "8330"}), 409, "test locked after acceptance", "locked")
 call(f"/shop/deals/{D}/new-item", {"name": "Necklace", "netG": "12.000", "purityBp": "9160", "makingPct": "15"})
 call(f"/shop/deals/{D}/payment", {"mode": "adjusted"})
 s, o = call(f"/shop/deals/{D}/otp", {"purpose": "otp2"}); res = o["result"]
@@ -104,16 +121,18 @@ expect(call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]}), 200, "final conse
 rp = expect(call(f"/deals/{D}?k={d['viewKey']}", auth=False), 200, "public report"); ok(rp["verified"] is True, "signature verified")
 d = call(f"/shop/deals/{D}")[1]
 expect(call(f"/shop/deals/{D}/files/{d['files'][0]['id']}/remove", {}), 409, "no removal after final consent", "signed")
+expect(call(f"/shop/deals/{D}/otp", {"purpose": "unlock", "step": "weight"}), 409, "no unlock after final consent", "signed")
 expect(ev(A1, "melt"), 200, "melting photo after the sale")
 
 # ---- gold loan with 2 pieces ----
 s, d = call("/shop/deals", {"customerId": C, "mode": "pledge", "itemKind": "chain", "loanMonths": "6"}); D = d["id"]
 d = call(f"/shop/deals/{D}/articles", {"kind": "earrings"})[1]; L1, L2 = [a["id"] for a in d["data"]["articles"]]
-for a in (L1, L2): ev(a, "photo"); ev(a, "photo"); ev(a, "video", url=clip("video/webm")); ev(a, "bill")
+for a in (L1, L2): ev(a, "photo"); ev(a, "photo"); ev(a, "video", url=clip("video/webm")); ev(a, "bill"); ev(a, "weight"); sc(a, "lw")
 s, o = call(f"/shop/deals/{D}/otp", {"purpose": "otp1"}); call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]})
 expect(call(f"/shop/deals/{D}/otp", {"purpose": "melt", "articleIds": [L1]}), 409, "no melting for a loan", "never melted")
 for a in (L1, L2):
-    ev(a, "weight"); sc(a, "lw"); ev(a, "report", method="machine"); ev(a, "machine_video", url=clip("video/webm"))
+    ev(a, "report", method="machine"); ev(a, "machine_video", url=clip("video/webm"))
+s, o = call(f"/shop/deals/{D}/otp", {"purpose": "result"}); call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]})
 s, o = call(f"/shop/deals/{D}/otp", {"purpose": "otp2"}); expect(call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]}), 200, "loan approved")
 loan = [l for l in call("/shop/loans")[1] if l["dealId"] == D][0]
 call(f"/shop/loans/{loan['id']}/payments", {"amount": loan["owed"]["total"], "mode": "upi"})

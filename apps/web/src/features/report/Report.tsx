@@ -9,6 +9,8 @@ import { inr, when } from "../../lib/format";
 import { Calc } from "../deals/Calc";
 import { MODE_LABEL, STATUS_LABEL, statusBadge } from "../customers/labels";
 
+const STEP_NAME: Record<string, string> = { pieces: "the list of jewellery", bill: "old bill and HUID", weight: "weight", photos: "photos", mat: "size on the mat", test: "purity test", deal: "new jewellery, loan amount and payment" };
+
 export function Report({ id }: { id: string }) {
   const k = new URLSearchParams(location.search).get("k") ?? "";
   const [r, setR] = useState<any>(null);
@@ -28,7 +30,7 @@ export function Report({ id }: { id: string }) {
   if (!r) return <div className="app"><Header sub="Kasauti report" /><div className="page muted">Loading...</div></div>;
   const D = r.data;
   const sim = D.simulated?.length > 0;
-  const waiting = ["otp1", "otp2", "melt"].includes(r.otpPurpose);
+  const waiting = ["otp1", "result", "otp2", "melt", "unlock"].includes(r.otpPurpose);
   const done = ["approved", "closed", "pledged", "released"].includes(r.status);
   return <div className="app wide">
     <Header sub="Kasauti handshake report" />
@@ -45,11 +47,11 @@ export function Report({ id }: { id: string }) {
 
       {r.role === "copilot" && !["closed", "released", "stopped"].includes(r.status) && <div className="card stack" style={{ borderColor: "var(--gold)" }}>
         <h3 style={{ margin: 0 }}>You are the family co-pilot</h3>
-        <div className="small">{r.paused ? "You paused this deal. Resume it when you are satisfied." : waiting ? `The shop is waiting for ${r.otpPurpose === "otp1" ? "the consent to test" : r.otpPurpose === "melt" ? "the consent to melt (melting cannot be undone)" : "the final consent (result and calculation)"}. Check the details below.` : done ? "This deal is approved." : "Nothing is waiting for approval right now. You can still pause the deal."}</div>
+        <div className="small">{r.paused ? "You paused this deal. Resume it when you are satisfied." : waiting ? `The shop is waiting for ${r.otpPurpose === "otp1" ? "the consent to test" : r.otpPurpose === "result" ? "acceptance of the purity result" : r.otpPurpose === "unlock" ? "permission to change a locked step" : r.otpPurpose === "melt" ? "the consent to melt (melting cannot be undone)" : "the final consent (result and calculation)"}. Check the details below.` : done ? "This deal is approved." : "Nothing is waiting for approval right now. You can still pause the deal."}</div>
         <input className="in" placeholder="Note to the shop (optional)" value={note} onChange={e => setNote(e.target.value)} />
         <div className="row wrap" style={{ gap: 8 }}>
           {r.paused ? <button className="btn" onClick={() => act("resume")}>Resume</button> : <button className="btn ghost" onClick={() => act("pause")}>Pause the deal</button>}
-          {waiting && !r.paused && <button className="btn green" onClick={() => act("approve")}>Approve {r.otpPurpose === "otp1" ? "testing" : r.otpPurpose === "melt" ? "melting" : "final result"}</button>}
+          {waiting && !r.paused && <button className="btn green" onClick={() => act("approve")}>Approve {r.otpPurpose === "otp1" ? "testing" : r.otpPurpose === "result" ? "the result" : r.otpPurpose === "unlock" ? "the change" : r.otpPurpose === "melt" ? "melting" : "final result"}</button>}
         </div>
         {msg && <Msg text={msg.text} bad={msg.bad} />}
       </div>}
@@ -65,14 +67,20 @@ export function Report({ id }: { id: string }) {
           {a.test && <div className="small">Purity {(Number(a.test.purityBp) / 100).toFixed(2)}% by {a.test.method === "self" ? `the jeweller's own test (${a.test.technique})` : a.test.method === "simulated" ? "SIMULATED reading" : a.test.measuredBy}{a.test.reportNo ? `, report ${a.test.reportNo}` : ""}{a.test.lab ? `, ${a.test.lab}` : ""}{a.test.sampleType ? `, sample ${a.test.sampleType}` : ""}
             {a.test.note && <div className="tiny" style={{ color: "#8A5A00" }}>{a.test.note}</div>}
             {a.test.checks?.map((c: any) => <div key={c.text} className="tiny" style={{ color: c.ok ? "var(--fair)" : "var(--unfair)" }}>{c.text}</div>)}</div>}
+          {(a.tests ?? []).filter((t: any) => t.id !== a.test?.id).map((t: any) => <div key={t.id} className="tiny muted">Other check, not used for the bill: {(Number(t.purityBp) / 100).toFixed(2)}% by {t.method === "self" ? `shop check (${t.technique})` : t.method === "simulated" ? `SIMULATED ${t.measuredBy} reading` : t.measuredBy}{t.lab ? `, ${t.lab}` : ""}</div>)}
+          {a.test?.afterCheck && <div className="small">Weighed again after the lab: {a.test.afterCheck.grams} g ({a.test.afterCheck.diffMg} g difference){a.test.afterCheck.ok ? "" : ": did not match"}</div>}
           {a.afterCheck && <div className="small">Weighed again after the lab: {a.afterCheck.grams} g ({a.afterCheck.diffMg} g difference){a.afterCheck.ok ? "" : ": did not match"}</div>}
         </div>)}
-        {D.otp1At && <div className="small">Consent to test {when(D.otp1At)} by the {D.otp1By === "copilot" ? "family co-pilot" : "customer (OTP)"}</div>}
+        {[
+          ...(D.otp1At ? [{ at: D.otp1At, t: `Consent to test by the ${D.otp1By === "copilot" ? "family co-pilot" : "customer (OTP)"}` }] : []),
+          ...(D.unlocks ?? []).map((u: any) => ({ at: u.at, t: `Customer allowed a change to ${STEP_NAME[u.step] ?? u.step} (${u.by === "copilot" ? "family co-pilot" : "OTP"})` })),
+          ...(D.resultAt ? [{ at: D.resultAt, t: `Purity result accepted by the ${D.resultBy === "copilot" ? "family co-pilot" : "customer (OTP)"}` }] : []),
+          ...(D.otp2At ? [{ at: D.otp2At, t: `Final consent by the ${D.otp2By === "copilot" ? "family co-pilot" : "customer (OTP)"}` }] : []),
+        ].sort((x, y) => String(x.at).localeCompare(String(y.at))).map((c, k) => <div key={k} className="small">{c.t}, {when(c.at)}</div>)}
         {(D.meltConsents ?? []).map((m: any, i: number) => <div key={i} className="small">Consent to melt {m.articleIds.map((x: string) => D.articles.find((a: any) => a.id === x)?.label ?? x).join(", ")} {when(m.at)} by the {m.by === "copilot" ? "family co-pilot" : "customer (OTP)"}</div>)}
-        {D.otp2At && <div className="small">Final consent {when(D.otp2At)} by the {D.otp2By === "copilot" ? "family co-pilot" : "customer (OTP)"}</div>}
         {r.loan && <div className="small">Loan {r.loan.status}, due {new Date(r.loan.dueAt).toLocaleDateString("en-IN")}</div>}
       </div>
-      {!r.result && <div className="card stack"><h3 style={{ margin: 0 }}>Steps so far</h3><Checklist items={[...r.checklist.otp1, ...r.checklist.otp2]} /></div>}
+      {!r.result && <div className="card stack"><h3 style={{ margin: 0 }}>Steps so far</h3><Checklist items={[...r.checklist.otp1, ...r.checklist.result, ...r.checklist.otp2]} /></div>}
       {r.result && <><h3 style={{ margin: "6px 0 0" }}>Calculation</h3><Calc r={r.result} /></>}
       <div className="card stack"><h3 style={{ margin: 0 }}>Photos and documents</h3><Gallery files={r.files} /></div>
       <div className="card stack"><h3 style={{ margin: 0 }}>Timeline</h3><Timeline events={r.events} /></div>

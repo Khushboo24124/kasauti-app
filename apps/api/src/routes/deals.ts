@@ -56,6 +56,7 @@ function upgrade(data: any) {
     delete data.estimate;
     data.articles = [a]; data.nextArticle = 1; data.meltConsents = data.meltConsents ?? [];
   }
+  for (const a of data.articles) if (a.test && !a.tests) { a.test = { id: "T0", ...a.test }; a.tests = [a.test]; }
   if (data.rates && !data.rates.table && data.rates.buy24) data.rates = { table: tableFrom24(BigInt(data.rates.buy24), BigInt(data.rates.sell24)), setAt: data.rates.setAt };
   return data;
 }
@@ -74,6 +75,18 @@ function articleOf(data: any, id: unknown) {
   return a;
 }
 export const articleLabel = (data: any, a: any) => `${(data.articles ?? []).indexOf(a) + 1}. ${a.kind[0].toUpperCase()}${a.kind.slice(1)}`;
+/** A piece can be tested more than once (e.g. shop check, then lab). Every test is kept; the newest is used for the bill until the jeweller chooses another. */
+function addTest(data: any, a: any, t: any) {
+  data.nextTest = (data.nextTest ?? 0) + 1;
+  const test = { id: `T${data.nextTest}`, ...t };
+  a.tests = [...(a.tests ?? []), test];
+  a.test = test;
+  return test;
+}
+function dropTest(a: any, pred: (t: any) => boolean) {
+  a.tests = (a.tests ?? []).filter((t: any) => !pred(t));
+  if (a.test && pred(a.test)) { if (a.tests.length) a.test = a.tests[a.tests.length - 1]; else delete a.test; }
+}
 const meltApproved = (data: any, aid: string) => (data.meltConsents ?? []).some((m: any) => m.articleIds.includes(aid));
 
 export async function customerOf(sql: Sql, id: string) {
@@ -101,21 +114,26 @@ export function checklist(row: any, data: any, cu: any, files: F[]) {
   ];
   for (const a of arts) {
     const n = countsOf(files, a.id), L = articleLabel(data, a);
+    if (billMandatory(row.mode)) otp1.push([`${L}: old bill`, !!a.bill]);
+    otp1.push([`${L}: weight from the scale photo`, !!a.weight?.grossMg]);
     otp1.push([`${L}: at least 2 photos${row.mode === "pledge" ? " and a video" : ""}`, n.photos >= 2 && (row.mode !== "pledge" || n.video > 0)]);
-    if (billMandatory(row.mode)) otp1.push([`${L}: old bill read`, !!a.bill]);
+    otp1.push([`${L}: length and width on the Kasauti mat`, !!a.size?.mm?.length && !!a.size?.mm?.width]);
   }
-  const otp2: [string, boolean][] = [["Consent to test given (first OTP)", !!data.otp1At]];
+  const result: [string, boolean][] = [["Customer agreed to testing (OTP)", !!data.otp1At]];
   for (const a of arts) {
     const n = countsOf(files, a.id), L = articleLabel(data, a), t = a.test;
-    const testDone = !!t && (t.method === "self" ? n.selfPhotos >= 2 && n.voice > 0 : t.method === "machine" ? n.machineVideo > 0 : true);
-    otp2.push([`${L}: weight read from the scale photo`, !!a.weight?.grossMg]);
-    otp2.push([`${L}: length and width on the Kasauti mat`, !!a.size?.mm?.length && !!a.size?.mm?.width]);
-    otp2.push([`${L}: purity test with its evidence`, testDone]);
-    if (a.sentOut) otp2.push([`${L}: back from testing, weight matches`, a.afterCheck?.ok === true]);
+    const testDone = !!t && (t.method === "self" ? n.selfPhotos >= 2 && n.voice > 0 : t.measuredBy === "machine" && t.method !== "simulated" ? n.machineVideo > 0 : true);
+    result.push([`${L}: purity checked, result chosen for the bill`, testDone]);
+    if (t?.sentOut) result.push([`${L}: back from the lab, weight matches`, t.afterCheck?.ok === true]);
   }
+  const otp2: [string, boolean][] = [["Customer accepted the purity result (OTP)", !!data.resultAt]];
   if (row.mode === "exchange") otp2.push(["New jewellery added", !!data.newItem]);
   if (row.mode !== "pledge") otp2.push(["Payment mode chosen", !!data.payment]);
-  return { otp1, otp2, otp1Ready: otp1.every(x => x[1]) && !data.blocked, otp2Ready: otp2.every(x => x[1]), minor: age !== null && age < 18 };
+  return {
+    otp1, result, otp2,
+    otp1Ready: otp1.every(x => x[1]) && !data.blocked, resultReady: result.every(x => x[1]), otp2Ready: otp2.every(x => x[1]),
+    minor: age !== null && age < 18,
+  };
 }
 
 function compute(row: any, data: any, shop: Shop) {
@@ -252,6 +270,7 @@ deals.get("/:id", async c => c.json(await dealView(c.get("sql"), c.env, c.get("s
 deals.post("/:id/articles", async c => {
   const sql = c.get("sql"), shop = c.get("shop"), id = c.req.param("id");
   const { row, data } = await load(sql, shop.id, id); assertOpen(row);
+  assertUnlocked(data, "pieces");
   if (data.otp1At) throw new HttpError(409, "jewellery can be added only before the consent to test; start a new deal for more pieces");
   if ((data.articles ?? []).length >= MAX_ARTICLES) throw new HttpError(409, `up to ${MAX_ARTICLES} pieces in one deal`);
   const b = await c.req.json().catch(() => ({}));
@@ -265,6 +284,7 @@ deals.post("/:id/articles", async c => {
 deals.post("/:id/articles/:aid/remove", async c => {
   const sql = c.get("sql"), shop = c.get("shop"), id = c.req.param("id");
   const { row, data } = await load(sql, shop.id, id); assertOpen(row);
+  assertUnlocked(data, "pieces");
   if (data.otp1At) throw new HttpError(409, "after the consent to test, a piece cannot be taken out; stop the deal instead");
   const a = articleOf(data, c.req.param("aid"));
   if (data.articles.length === 1) throw new HttpError(409, "a deal needs at least one piece");
@@ -277,8 +297,14 @@ deals.post("/:id/articles/:aid/remove", async c => {
 });
 
 // ---------- evidence: every photo, video and voice note goes through here ----------
-const BEFORE_TEST = ["photo", "video", "bill", "bis"];
-const AFTER_TEST_CONSENT = ["weight", "less", "scale", "view", "report", "machine_video", "test_photo", "voice", "after"];
+const AFTER_TEST_CONSENT = ["report", "machine_video", "test_photo", "voice", "after"];
+/** Which page (step) each kind of upload belongs to. "Next" locks a step; changing a locked step needs the customer's OTP. */
+export const STEPS = ["pieces", "bill", "weight", "photos", "mat", "test", "deal"] as const;
+export const stepOf = (kind: string) => ({ bill: "bill", bis: "bill", weight: "weight", less: "weight", photo: "photos", video: "photos", scale: "mat", view: "mat", report: "test", machine_video: "test", test_photo: "test", voice: "test", after: "test" } as Record<string, string>)[kind];
+function assertUnlocked(data: any, step: string | undefined) {
+  if (step && (data.locked ?? []).includes(step)) throw new HttpError(409, "this step is locked; to change it, the customer must allow it by OTP");
+  if (step === "test" && data.resultAt) throw new HttpError(409, "the customer already accepted the purity result; to change it, the customer must allow it by OTP");
+}
 
 async function verifyMat(sql: Sql, env: Env, shop: Shop, qrs: any[], need4: boolean): Promise<{ scale: any; found: FoundQr[] }> {
   const found: FoundQr[] = []; let scale: any = null;
@@ -340,7 +366,8 @@ deals.post("/:id/evidence", async c => {
   const L = articleLabel(data, a);
   const simulate = b.simulate === true;
   if (simulate && !shop.is_demo) throw new HttpError(403, "simulated readings are only allowed in the demo shop");
-  if (AFTER_TEST_CONSENT.includes(kind) && !data.otp1At) throw new HttpError(409, "weighing, measuring and testing start only after the customer's consent to test (first OTP)");
+  if (AFTER_TEST_CONSENT.includes(kind) && !data.otp1At) throw new HttpError(409, "the purity check starts only after the customer agrees to testing (OTP)");
+  assertUnlocked(data, stepOf(kind));
   if (["report", "after", "test_photo", "voice", "machine_video"].includes(kind) && !a.weight?.grossMg) throw new HttpError(409, `${L}: weigh it on the scale photo before the purity test`);
   if (data.otp2At && !["melt", "release_weight", "release_photo"].includes(kind)) throw new HttpError(409, "the deal is already approved");
   if (kind === "melt") {
@@ -420,18 +447,22 @@ deals.post("/:id/evidence", async c => {
         }
         const method = simulate ? "simulated" : b.method === "machine" ? "machine" : "lab";
         const cu = await customerOf(sql, row.customer_id);
-        a.test = {
+        addTest(data, a, {
+          sentOut: b.method === "machine" ? false : !!a.sentOut, sentBy: a.sentBy ?? null,
           method, measuredBy: b.method === "machine" ? "machine" : "lab", purityBp: parseDec(pct.toFixed(2), 2, "purity").toString(),
           lab: r.lab ?? null, address: r.address ?? null, reportNo: r.reportNo ?? null, date: r.date ?? null, time: r.time ?? null, customerName: r.customerName ?? null,
           sampleType: r.sampleType ?? null, sampleWeightG: r.sampleWeightG ?? null, karat: r.karat ?? null, fineG: r.fineG ?? null, elements: Array.isArray(r.elements) ? r.elements.slice(0, 30) : null,
           melted, checks: reportChecks(r, cu, data, a), source: src, at: new Date().toISOString(), fileId: file.id,
-        };
+        });
         markSim();
       } else if (kind === "after") {
         const r: any = await read("weight", file);
         if (!(Number(r?.grams) > 0)) throw new HttpError(422, "weight not readable; photograph the scale display with the returned piece");
         const d = abs(parseMg(Number(r.grams).toFixed(3), "grams") - BigInt(a.weight.grossMg));
-        a.afterCheck = { grams: Number(r.grams).toFixed(3), diffMg: fmtMg(d), ok: d <= SAME_PIECE_TOL_MG, source: src, fileId: file.id };
+        const t = [...(a.tests ?? [])].reverse().find((x: any) => x.sentOut);
+        if (!t) throw new HttpError(409, "no lab test that was sent out for this piece");
+        t.afterCheck = { grams: Number(r.grams).toFixed(3), diffMg: fmtMg(d), ok: d <= SAME_PIECE_TOL_MG, source: src, fileId: file.id };
+        if (a.test?.id === t.id) a.test = t;
         markSim();
       } else if (kind === "release_weight") {
         const r: any = await read("weight", file);
@@ -454,6 +485,7 @@ deals.post("/:id/files/:fileId/remove", async c => {
   const [f] = await sql`select kind, meta from files where id = ${c.req.param("fileId")} and owner_type = 'deal' and owner_id = ${id} and deleted_at is null`;
   if (!f) throw new HttpError(404, "upload not found");
   if (data.otp2At && !["melt", "release_weight", "release_photo"].includes(f.kind)) throw new HttpError(409, "after the final consent the record is signed: uploads cannot be removed");
+  if (!data.otp2At) assertUnlocked(data, stepOf(f.kind));
   const b = await c.req.json().catch(() => ({}));
   await removeFile(sql, owner(id), c.req.param("fileId"), text(b.reason, 120) || "removed by jeweller");
   // undo whatever was read from that upload
@@ -469,8 +501,8 @@ deals.post("/:id/files/:fileId/remove", async c => {
       for (const k of v === "lw" ? ["length", "width"] : ["height"]) delete a.size.mm[k];
       if (!Object.keys(a.size.mm).length) delete a.size;
     }
-    if (a.test?.fileId === fid) delete a.test;
-    if (a.afterCheck?.fileId === fid) delete a.afterCheck;
+    dropTest(a, (t: any) => t.fileId === fid);
+    for (const t of a.tests ?? []) if (t.afterCheck?.fileId === fid) delete t.afterCheck;
     if (a.releaseCheck?.fileId === fid) delete a.releaseCheck;
   }
   await save(sql, id, data);
@@ -494,9 +526,40 @@ deals.post("/:id/self-test", async c => {
   if (!(grade in GRADES)) throw new HttpError(400, "choose the karat you judged", "purity");
   const technique = ["touchstone", "acid", "melt"].includes(b.technique) ? b.technique : "touchstone";
   if (technique === "melt" && (row.mode === "pledge" || !meltApproved(data, a.id))) throw new HttpError(409, row.mode === "pledge" ? "pledged gold is never melted" : `${L}: melting needs the customer's consent to melt (melt OTP) first`);
-  a.test = { method: "self", technique, purityBp: grade, source: "jeweller's judgement", note: EVIDENCE.self.note, at: new Date().toISOString() };
+  assertUnlocked(data, "test");
+  addTest(data, a, { method: "self", technique, purityBp: grade, source: "jeweller's judgement", note: EVIDENCE.self.note, at: new Date().toISOString() });
   await save(sql, id, data);
   await logEvent(sql, shop.id, owner(id), "jeweller", "self-test", `${L}: ${GRADES[grade]} by ${technique}`);
+  return c.json(await dealView(sql, c.env, shop, id));
+});
+
+// The jeweller chooses which test result is used for the bill (all tests stay on the report).
+deals.post("/:id/choose-test", async c => {
+  const sql = c.get("sql"), shop = c.get("shop"), id = c.req.param("id");
+  const { row, data } = await load(sql, shop.id, id); assertOpen(row);
+  assertUnlocked(data, "test");
+  const b = await c.req.json().catch(() => ({}));
+  const a = articleOf(data, b.articleId);
+  const t = (a.tests ?? []).find((x: any) => x.id === String(b.testId ?? ""));
+  if (!t) throw new HttpError(404, "test not found");
+  a.test = t;
+  await save(sql, id, data);
+  await logEvent(sql, shop.id, owner(id), "jeweller", "test-chosen", `${articleLabel(data, a)}: ${fmtBp(BigInt(t.purityBp))}% (${t.method}) used for the bill`);
+  return c.json(await dealView(sql, c.env, shop, id));
+});
+
+// "Next" on a page locks that step. Changing it later needs the customer's OTP (purpose "unlock").
+deals.post("/:id/lock", async c => {
+  const sql = c.get("sql"), shop = c.get("shop"), id = c.req.param("id");
+  const { row, data } = await load(sql, shop.id, id); assertOpen(row);
+  const b = await c.req.json().catch(() => ({}));
+  const step = String(b.step ?? "");
+  if (!(STEPS as readonly string[]).includes(step)) throw new HttpError(400, "unknown step");
+  if (!(data.locked ?? []).includes(step)) {
+    data.locked = [...(data.locked ?? []), step];
+    await save(sql, id, data);
+    await logEvent(sql, shop.id, owner(id), "jeweller", "step-locked", step);
+  }
   return c.json(await dealView(sql, c.env, shop, id));
 });
 
@@ -505,8 +568,8 @@ deals.post("/:id/sent-out", async c => {
   const { row, data } = await load(sql, shop.id, id); assertOpen(row);
   const b = await c.req.json().catch(() => ({}));
   const a = articleOf(data, b.articleId);
+  assertUnlocked(data, "test");
   a.sentOut = !!b.sentOut; a.sentBy = b.sentBy === "customer" ? "customer" : "shop";
-  if (!a.sentOut) delete a.afterCheck;
   await save(sql, id, data);
   await logEvent(sql, shop.id, owner(id), "jeweller", a.sentOut ? "sent-out-for-test" : "test-in-shop", `${articleLabel(data, a)}${a.sentOut ? `, taken by ${a.sentBy}` : ""}`);
   return c.json(await dealView(sql, c.env, shop, id));
@@ -515,6 +578,7 @@ deals.post("/:id/sent-out", async c => {
 deals.post("/:id/new-item", async c => {
   const sql = c.get("sql"), shop = c.get("shop"), id = c.req.param("id");
   const { row, data } = await load(sql, shop.id, id); assertOpen(row);
+  assertUnlocked(data, "deal");
   if (row.mode !== "exchange") throw new HttpError(400, "only for an exchange");
   const b = await c.req.json().catch(() => ({}));
   const grade = String(b.purityBp ?? "");
@@ -529,6 +593,7 @@ deals.post("/:id/new-item", async c => {
 deals.post("/:id/payment", async c => {
   const sql = c.get("sql"), shop = c.get("shop"), id = c.req.param("id");
   const { row, data } = await load(sql, shop.id, id); assertOpen(row);
+  assertUnlocked(data, "deal");
   const b = await c.req.json().catch(() => ({}));
   if (!["cash", "bank", "upi", "adjusted"].includes(b.mode)) throw new HttpError(400, "choose a payment mode");
   data.payment = b.mode; await save(sql, id, data);
@@ -538,6 +603,7 @@ deals.post("/:id/payment", async c => {
 deals.post("/:id/loan-amount", async c => {
   const sql = c.get("sql"), shop = c.get("shop"), id = c.req.param("id");
   const { row, data } = await load(sql, shop.id, id); assertOpen(row);
+  assertUnlocked(data, "deal");
   if (row.mode !== "pledge") throw new HttpError(400, "only for a gold loan");
   const b = await c.req.json().catch(() => ({}));
   const v = parseDec(b.amount, 2, "amount", { allowEmpty: true });
@@ -548,6 +614,7 @@ deals.post("/:id/loan-amount", async c => {
 // ---------- consents by OTP: test, melt, final, release ----------
 const OTP_WHAT: Record<string, string> = {
   otp1: "Consent to test: the details recorded so far. Testing starts only after you agree.",
+  result: "You accept the purity test result.",
   melt: "Consent to melt. Melting cannot be undone.",
   otp2: "Final consent: test results and the calculation.",
   release: "Gold loan release: confirm you received your jewellery back.",
@@ -562,7 +629,19 @@ deals.post("/:id/otp", async c => {
   const files = await filesOf(sql, c.env, "deal", id);
   const ck = checklist(row, data, cu, files);
   let result = row.result, what = OTP_WHAT[purpose];
+  const STEP_NAME: Record<string, string> = { pieces: "the list of jewellery", bill: "old bill and HUID", weight: "weight", photos: "photos", mat: "size on the mat", test: "purity test", deal: "new jewellery, loan amount and payment" };
   if (purpose === "otp1") { if (!ck.otp1Ready) throw new HttpError(409, "complete the checklist before the consent to test"); if (data.otp1At) throw new HttpError(409, "consent to test already given"); }
+  else if (purpose === "result") {
+    if (!ck.resultReady) throw new HttpError(409, "finish the purity check of every piece first");
+    if (data.resultAt) throw new HttpError(409, "the customer already accepted the result");
+  } else if (purpose === "unlock") {
+    if (data.otp2At) throw new HttpError(409, "after the final consent the record is signed and cannot be changed");
+    const step = String(b.step ?? "");
+    if (!(data.locked ?? []).includes(step) && !(step === "test" && data.resultAt)) throw new HttpError(400, "this step is not locked");
+    data.pendingUnlock = step;
+    what = `Allow the shop to change: ${STEP_NAME[step] ?? step}. Every change is recorded.`;
+    await save(sql, id, data);
+  }
   else if (purpose === "melt") {
     if (row.mode === "pledge") throw new HttpError(409, "pledged gold is never melted");
     if (!data.otp1At) throw new HttpError(409, "consent to test comes first");
@@ -618,6 +697,17 @@ export async function approve(sql: Sql, env: Env, row: any, purpose: string, act
     if (purpose === "otp1") {
       data.otp1At = new Date().toISOString(); data.otp1By = actor;
       await done("testing");
+    } else if (purpose === "result") {
+      data.resultAt = new Date().toISOString(); data.resultBy = actor;
+      data.locked = [...new Set([...(data.locked ?? []), "test"])];
+      await done(fresh.status);
+    } else if (purpose === "unlock") {
+      const step = data.pendingUnlock;
+      data.locked = (data.locked ?? []).filter((x: string) => x !== step);
+      if (step === "test") { delete data.resultAt; delete data.resultBy; }
+      data.unlocks = [...(data.unlocks ?? []), { step, at: new Date().toISOString(), by: actor }];
+      delete data.pendingUnlock;
+      await done(fresh.status);
     } else if (purpose === "melt") {
       data.meltConsents = [...(data.meltConsents ?? []), { at: new Date().toISOString(), by: actor, articleIds: data.pendingMelt ?? [] }];
       delete data.pendingMelt;

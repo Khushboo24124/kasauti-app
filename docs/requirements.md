@@ -46,8 +46,11 @@ Anything not possible is left unticked with the reason.
 - [x] Weight from a photo of the scale display with the piece; no manual entry
 - [x] HUID: BIS CARE screenshot or scan uploaded, details read, compared with today's weight, type and photo
 - [x] Old bill read: original shop, date, claimed karat
-- [x] Three consents by OTP: to test (before weighing and testing), to melt (only when melting happens), final
-- [x] Weighing, measuring and testing start only after the consent to test; "no test, no gold"
+- [x] One step per page, with Back and Next. Order: pieces, old bill and HUID, weight, photos, size on the mat, OTP to agree to testing, purity check, OTP to accept the result, new jewellery / loan amount and payment, final bill and final OTP, report. Every page shows all pieces of the deal
+- [x] Next locks the step; Back shows it locked. A locked step can be changed only after the customer allows it by OTP (every change is recorded and shown on the report). Nothing can change after the final OTP
+- [x] OTPs: to test (before the purity check), to accept the result (after it), final (after the bill); to melt only when melting happens
+- [x] Weight, photos and the mat come before the consent to test; the purity check starts only after it; "no test, no gold"
+- [x] Purity check: shop check, machine or lab, each on its own page, chosen by the jeweller. A piece can be checked more than once; the jeweller picks which result is used for the bill, and every check stays on the report
 - [x] Consent to melt: needed before a melted lab sample (RAWA, DHELA) or a melting test; not for gold loans (pledged gold is never melted)
 - [x] Lab case: report photo read: lab, address, serial no., date and time, name, sample type, sample weight, purity, karat, fine weight, other metals
 - [x] Lab report checks: fine weight = sample weight × purity; name matches the customer; dated after the consent to test; sample not heavier than the piece

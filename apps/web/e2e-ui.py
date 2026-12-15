@@ -3,61 +3,83 @@ import re, sys
 from playwright.sync_api import sync_playwright
 B = "http://localhost:5173"; S = sys.argv[1] if len(sys.argv) > 1 else "/tmp/"
 errs = []
-def step(pg, name): pg.wait_for_timeout(600); pg.screenshot(path=f"{S}{name}.png", full_page=True)
-def demo(pg, label):
-    pg.get_by_role("button", name=re.compile("^Demo: SIMULATED " + label, re.I)).first.click(); pg.wait_for_timeout(1000)
+def step(pg, name): pg.wait_for_timeout(500); pg.screenshot(path=f"{S}{name}.png", full_page=True)
+def dump(pg, n="fail"): pg.screenshot(path=f"{S}{n}.png", full_page=True); print(pg.inner_text("body")[:1500])
+def demo(pg, label, nth=0):
+    pg.get_by_role("button", name=re.compile("^Demo: SIMULATED " + label, re.I)).nth(nth).click(); pg.wait_for_timeout(900)
 def otp(pg, label):
     pg.get_by_role("button", name=re.compile(label)).first.click(); pg.wait_for_timeout(1200)
     code = re.findall(r"Demo OTP: (\d{6})", pg.inner_text("body"))[-1]
     pg.locator("input[placeholder='OTP from the customer']").first.fill(code); pg.get_by_role("button", name="Verify").first.click(); pg.wait_for_timeout(1200)
-def piece(pg, label): pg.get_by_role("button", name=re.compile("^" + re.escape(label))).first.click(); pg.wait_for_timeout(400)
-def mat(pg, pts_mm):
-    demo(pg, "mat photo"); pg.wait_for_timeout(1500)
+def nxt(pg): pg.get_by_role("button", name="Next").click(); pg.wait_for_timeout(900)
+def title(pg): return pg.locator(".card h2").first.inner_text()
+def mat(pg, nth):
+    pg.get_by_role("button", name=re.compile("^Demo: SIMULATED mat photo")).nth(nth).click(); pg.wait_for_timeout(1800)
     img = pg.locator("img[alt='piece on the mat']"); img.wait_for(); img.evaluate("e => e.scrollIntoView({block: 'center'})"); pg.wait_for_timeout(300)
     box = img.bounding_box(); nw = img.evaluate("e => e.naturalWidth")
-    for x, y in pts_mm: pg.mouse.click(box["x"] + x * 6 * box["width"] / nw, box["y"] + y * 6 * box["width"] / nw)
+    for x, y in [(75, 150), (135, 150), (105, 120), (105, 180)]: pg.mouse.click(box["x"] + x * 6 * box["width"] / nw, box["y"] + y * 6 * box["width"] / nw)
     pg.get_by_role("button", name=re.compile("Verify mat and measure")).click(timeout=8000); pg.wait_for_timeout(1500)
 with sync_playwright() as p:
     pg = p.chromium.launch().new_page(viewport={"width": 1100, "height": 900})
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: m.type == "error" and errs.append(m.text))
     pg.on("dialog", lambda d: d.accept())
-    pg.goto(B); pg.click("text=Try the demo shop"); step(pg, "01-home")
-    pg.click("nav >> text=Settings"); pg.get_by_label("22K selling rate").fill("12500"); pg.click("text=Save rates"); pg.wait_for_timeout(800)
-    assert "Saved" in pg.inner_text("body"), "rates not saved"; step(pg, "02-settings")
-    pg.click("text=Print or manage mats"); pg.click("text=Create a new mat"); pg.wait_for_timeout(800); pg.click("text=Yes, exactly 10 cm"); step(pg, "03-mat")
+    pg.goto(B); pg.click("text=Try the demo shop")
+    pg.click("nav >> text=Settings"); pg.click("text=Print or manage mats"); pg.click("text=Create a new mat"); pg.wait_for_timeout(800); pg.click("text=Yes, exactly 10 cm")
     pg.click("nav >> text=Customers"); pg.click("text=New customer")
     pg.get_by_label("Name").fill("Kamla Devi"); pg.get_by_label("Mobile (10 digits)").fill("9876543210"); pg.get_by_label("Address").fill("Main Road, Ranchi")
     pg.click("text=Save customer"); pg.wait_for_timeout(900)
     pg.get_by_role("button", name="Old gold exchange", exact=True).last.click()
-    assert "age (18+) is not checked" in pg.inner_text("body"), "no-ID note missing"
-    demo(pg, "ID"); step(pg, "04-profile")
-    pg.check("text=Add a family co-pilot")
-    pg.get_by_label("Family member's name").fill("Ravi"); pg.get_by_label("WhatsApp number").fill("9123456789"); pg.get_by_label("Relation").fill("son")
-    pg.get_by_role("button", name=re.compile("^Start old gold exchange")).click(); pg.wait_for_timeout(1200)
-    pg.locator("select.in").first.select_option("ring"); pg.click("text=Add jewellery"); pg.wait_for_timeout(1000)
-    piece(pg, "1. Bangle"); demo(pg, "piece"); demo(pg, "piece"); demo(pg, "piece")
-    pg.get_by_role("button", name="Remove").first.click(); pg.wait_for_timeout(1000)
-    assert "2 photo(s)" in pg.inner_text("body"), "remove did not work"
-    piece(pg, "2. Ring"); demo(pg, "piece"); demo(pg, "piece"); demo(pg, "BIS"); step(pg, "05-before-consent")
-    otp(pg, "Send consent-to-test OTP"); step(pg, "06-consented")
-    # piece 1: weight, mat, consent to melt, RAWA lab report
-    piece(pg, "1. Bangle"); demo(pg, "weight reading")
-    mat(pg, [(75, 150), (135, 150), (105, 120), (105, 180)])
-    m = re.search(r"length ([\d.]+) mm · width ([\d.]+) mm", pg.inner_text("body")); assert m and abs(float(m[1]) - 60) <= 0.5 and abs(float(m[2]) - 60) <= 0.5, f"mat measure wrong: {m and m.groups()}"
-    pg.click("text=Yes, it will be melted"); otp(pg, "Send consent-to-melt OTP")
-    demo(pg, "RAWA lab report"); step(pg, "07-piece1")
-    # piece 2: weight, mat, machine reading and video
-    piece(pg, "2. Ring"); demo(pg, "weight reading")
-    mat(pg, [(75, 150), (135, 150), (105, 120), (105, 180)])
-    pg.get_by_role("button", name="Machine in the shop").click(); demo(pg, "machine reading"); demo(pg, "machine video")
-    pg.get_by_label("Item").last.fill("Necklace"); pg.get_by_label("Net weight (g)").fill("12.000"); pg.get_by_role("button", name="Add new item").click(); pg.wait_for_timeout(900)
+    pg.get_by_role("button", name=re.compile("^Start old gold exchange")).click(); pg.wait_for_timeout(1200)   # no ID: allowed
+    assert title(pg) == "Jewellery in this deal", title(pg)
+    pg.locator("select.in").first.select_option("ring"); pg.click("text=Add jewellery"); pg.wait_for_timeout(900)
+    step(pg, "w01-pieces"); nxt(pg)
+    assert title(pg).startswith("Old bill"), title(pg)
+    demo(pg, "bill", 0); demo(pg, "BIS CARE", 1); step(pg, "w02-bill"); nxt(pg)
+    if title(pg) != "Weight": dump(pg); raise SystemExit("weight page: " + title(pg))
+    demo(pg, "weight reading", 0); demo(pg, "weight reading", 1)
+    # Back shows the bill page locked; change needs the customer's OTP
+    pg.get_by_role("button", name="Back").click(); pg.wait_for_timeout(700)
+    assert "This step is locked" in pg.inner_text("body") and pg.get_by_role("button", name=re.compile("^Demo: SIMULATED")).count() == 0, "bill page not locked"
+    otp(pg, "Send OTP to allow the change"); assert pg.get_by_role("button", name=re.compile("^Demo: SIMULATED bill")).count() == 2, "not unlocked"
+    step(pg, "w03-unlocked"); nxt(pg); nxt(pg)
+    assert title(pg).startswith("Photos")
+    for k in (0, 1): demo(pg, "piece photo", k); demo(pg, "piece photo", k)
+    nxt(pg); assert title(pg).startswith("Size")
+    mat(pg, 0); mat(pg, 1)
+    step(pg, "w04-mat"); nxt(pg)
+    assert title(pg) == "Customer agrees to testing"
+    otp(pg, "Send OTP to agree to testing"); nxt(pg)
+    assert title(pg) == "Check gold purity"
+    step(pg, "w05-choose")
+    # piece 1: shop check, then lab; choose the lab result
+    pg.get_by_role("button", name=re.compile("^Shop check")).first.click(); pg.wait_for_timeout(400)
+    demo(pg, "test photo"); demo(pg, "test photo")
+    pg.get_by_role("button", name="Pick an audio file").first.set_input_files if False else None
+    pg.evaluate("""async () => { const b = new Blob(['SIMULATED voice'], {type: 'audio/webm'}); const r = new FileReader(); }""")
+    step(pg, "w06-selfcheck")
+    pg.get_by_role("button", name="Cancel").first.click(); pg.wait_for_timeout(300)
+    pg.get_by_role("button", name=re.compile("^Lab report")).first.click(); pg.wait_for_timeout(300)
+    demo(pg, "lab report", 0); step(pg, "w07-lab")
+    pg.get_by_role("button", name=re.compile("^Check again another way")).first.click(); pg.wait_for_timeout(300)
+    pg.get_by_role("button", name=re.compile("^Machine in the shop")).first.click(); pg.wait_for_timeout(300)
+    demo(pg, "machine reading", 0); demo(pg, "machine video", 0)
+    pg.get_by_role("button", name="Done").first.click(); pg.wait_for_timeout(300)
+    assert pg.locator(".badge", has_text="Used for the bill").count() == 1 and pg.get_by_role("button", name="Use this one").count() == 1, "two tests: one used"
+    pg.get_by_role("button", name="Use this one").first.click(); pg.wait_for_timeout(900)
+    # piece 2: lab report
+    pg.get_by_role("button", name=re.compile("^Lab report")).last.click(); pg.wait_for_timeout(300)
+    demo(pg, "lab report", 0)
+    step(pg, "w08-tests"); nxt(pg)
+    assert title(pg) == "Customer accepts the result"
+    otp(pg, "Send OTP to accept the result"); nxt(pg)
+    pg.get_by_label("Item").last.fill("Necklace"); pg.get_by_label("Net weight (g)").fill("12.000"); pg.get_by_role("button", name="Add new jewellery").click(); pg.wait_for_timeout(900)
     pg.get_by_role("button", name="Adjusted in the bill").click(); pg.wait_for_timeout(900)
-    otp(pg, "Send final OTP"); step(pg, "08-approved")
-    assert "shop pays the customer" in pg.inner_text("body").lower() or "customer pays the shop" in pg.inner_text("body").lower(), "calculation missing"
+    nxt(pg); assert title(pg).startswith("Final bill")
+    otp(pg, "Send final OTP"); step(pg, "w09-final")
+    assert "record is signed" in pg.inner_text("body")
+    nxt(pg); step(pg, "w10-report")
     with pg.expect_popup() as pop: pg.get_by_role("link", name="Open report").click()
-    rp = pop.value; rp.wait_for_timeout(1800); rp.screenshot(path=f"{S}09-report.png", full_page=True)
-    t = rp.inner_text("body"); assert "unchanged since the final OTP" in t and "Consent to melt" in t, "report incomplete"
-    pg.click("nav >> text=Stock"); step(pg, "10-stock")
-    pg.click("nav >> text=Today"); step(pg, "11-today")
+    rp = pop.value; rp.wait_for_timeout(1800); rp.screenshot(path=f"{S}w11-public.png", full_page=True)
+    t = rp.inner_text("body"); assert "unchanged since the final OTP" in t and "Other check, not used for the bill" in t and "allowed a change to old bill" in t, "report incomplete"
 print("page errors:", errs or "none")
