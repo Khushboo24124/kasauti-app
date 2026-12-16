@@ -46,7 +46,8 @@ export async function readPhoto(env: Env, kind: keyof typeof READERS, mime: stri
     generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: reader.schema, ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
   }), 30000);
   if (!r) throw new HttpError(502, "the photo reader is taking too long; try again");
-  if (r.status === 503 || r.status === 429) throw new HttpError(503, "the photo reader is busy right now; try again in a minute");
+  if (r.status === 429) throw new HttpError(503, "the photo reader has used up today's free Gemini allowance; it resets at 1:30 pm. To avoid this, turn on billing for the Gemini key");
+  if (r.status === 503) throw new HttpError(503, "the photo reader is busy right now; try again in a minute");
   if (!r.ok) throw new HttpError(502, `photo reader error (${r.status}); retake the photo or try again`);
   const j: any = await r.json();
   const text = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";

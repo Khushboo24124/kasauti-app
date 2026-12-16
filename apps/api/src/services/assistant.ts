@@ -31,7 +31,8 @@ export async function askAssistant(env: Env, name: string, records: unknown[], m
     generationConfig: { temperature: 0.3, maxOutputTokens: 1024, ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
   }), 20000);
   if (!r) throw new HttpError(504, "the assistant is taking too long right now; please try again in a minute");
-  if (r.status === 503 || r.status === 429) throw new HttpError(503, "the assistant is busy right now; please try again in a minute");
+  if (r.status === 429) throw new HttpError(503, "the assistant has used up today's free Gemini allowance; it resets at 1:30 pm. To avoid this, turn on billing for the Gemini key");
+  if (r.status === 503) throw new HttpError(503, "the assistant is busy right now; please try again in a minute");
   if (!r.ok) throw new HttpError(502, `the assistant is not available right now (${r.status}); try again`);
   const j: any = await r.json();
   const out = (j?.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? "").join("").trim();
