@@ -116,7 +116,8 @@ export function checklist(row: any, data: any, cu: any, files: F[]) {
     const n = countsOf(files, a.id), L = articleLabel(data, a);
     if (billMandatory(row.mode)) otp1.push([`${L}: old bill`, !!a.bill]);
     otp1.push([`${L}: weight from the scale photo`, !!a.weight?.grossMg]);
-    otp1.push([`${L}: at least 2 photos${row.mode === "pledge" ? " and a video" : ""}`, n.photos >= 2 && (row.mode !== "pledge" || n.video > 0)]);
+    // gold loan: photos from different sides and a video; old gold sale / exchange: the mat photo is the piece's photo
+    if (row.mode === "pledge") otp1.push([`${L}: at least 2 photos and a video`, n.photos >= 2 && n.video > 0]);
     otp1.push([`${L}: length and width on the Kasauti mat`, !!a.size?.mm?.length && !!a.size?.mm?.width]);
   }
   const result: [string, boolean][] = [["Customer agreed to testing (OTP)", !!data.otp1At]];

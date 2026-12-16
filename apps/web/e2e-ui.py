@@ -43,9 +43,8 @@ with sync_playwright() as p:
     assert "This step is locked" in pg.inner_text("body") and pg.get_by_role("button", name=re.compile("^Demo: SIMULATED")).count() == 0, "bill page not locked"
     otp(pg, "Send OTP to allow the change"); assert pg.get_by_role("button", name=re.compile("^Demo: SIMULATED bill")).count() == 2, "not unlocked"
     step(pg, "w03-unlocked"); nxt(pg); nxt(pg)
-    assert title(pg).startswith("Photos")
-    for k in (0, 1): demo(pg, "piece photo", k); demo(pg, "piece photo", k)
-    nxt(pg); assert title(pg).startswith("Size")
+    assert title(pg).startswith("Size"), "exchange: no separate photos step, weight then mat"
+    assert "Step 4 of 10" in pg.inner_text("body"), "steps renumbered"
     mat(pg, 0); mat(pg, 1)
     step(pg, "w04-mat"); nxt(pg)
     assert title(pg) == "Customer agrees to testing"

@@ -1,6 +1,7 @@
 // Reads numbers and text off photos with Google Gemini (JSON output). It never judges purity from a photo of the piece.
 import type { Env } from "../env";
 import { HttpError } from "../lib/http";
+import { callGemini } from "./gemini";
 
 type Schema = Record<string, unknown>;
 const S = (props: Record<string, string>): Schema => ({
@@ -40,24 +41,10 @@ export const READERS: Record<string, { prompt: string; schema: Schema }> = {
 export async function readPhoto(env: Env, kind: keyof typeof READERS, mime: string, base64: string): Promise<Record<string, any>> {
   if (!env.GEMINI_API_KEY) throw new HttpError(503, "photo reading is not set up yet (GEMINI_API_KEY missing)");
   const reader = READERS[kind];
-  const model = env.GEMINI_MODEL || "gemini-3.8-flash";
-  // "low" thinking: reading a scale or a report needs little reasoning, and default (high) thinking takes ~40 s.
-  // Gemini is sometimes busy (503/429): try again once. If the model ever refuses the setting (400), ask without it.
-  const ask = (thinking: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST", signal: AbortSignal.timeout(45000),
-    headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY! },
-    body: JSON.stringify({
-      contents: [{ parts: [{ inline_data: { mime_type: mime, data: base64 } }, { text: reader.prompt }] }],
-      generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: reader.schema, ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
-    }),
-  });
-  let r: Response | null = null, thinking = true;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try { r = await ask(thinking); } catch { r = null; }
-    if (r && r.status === 400 && thinking) { thinking = false; continue; }
-    if (r && r.status !== 503 && r.status !== 429) break;
-    await new Promise(res => setTimeout(res, 1500));
-  }
+  const r = await callGemini(env, thinking => ({
+    contents: [{ parts: [{ inline_data: { mime_type: mime, data: base64 } }, { text: reader.prompt }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: reader.schema, ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
+  }), 30000);
   if (!r) throw new HttpError(502, "the photo reader is taking too long; try again");
   if (r.status === 503 || r.status === 429) throw new HttpError(503, "the photo reader is busy right now; try again in a minute");
   if (!r.ok) throw new HttpError(502, `photo reader error (${r.status}); retake the photo or try again`);

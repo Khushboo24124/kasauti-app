@@ -262,7 +262,7 @@ function Assistant({ dealId, onClose }: { dealId: string | null; onClose: () => 
           <div className="small">Ask in Hindi or English about gold, hallmark (HUID), purity tests, your bill or your gold loan.</div>
           <div className="chips">{starters.map(s => <button key={s} className="chip" onClick={() => ask(s)}>{s}</button>)}</div>
         </div>}
-        {lines.map((l, i) => <div key={i} className="small" style={{ justifySelf: l.role === "user" ? "end" : "start", maxWidth: "85%", whiteSpace: "pre-wrap", padding: "8px 11px", borderRadius: 12, background: l.role === "user" ? "var(--maroon)" : "#F4EDE2", color: l.role === "user" ? "#fff" : "inherit" }}>{l.text}</div>)}
+        {lines.map((l, i) => <div key={i} className="small" style={{ justifySelf: l.role === "user" ? "end" : "start", maxWidth: "85%", whiteSpace: "pre-wrap", padding: "8px 11px", borderRadius: 12, background: l.role === "user" ? "var(--maroon)" : "#F4EDE2", color: l.role === "user" ? "#fff" : "inherit" }}>{l.role === "model" ? <Rich text={l.text} /> : l.text}</div>)}
         {busy && <div className="small muted">Thinking...</div>}
         {err && <div className="err">{err}</div>}
         <div ref={end} />
@@ -274,4 +274,10 @@ function Assistant({ dealId, onClose }: { dealId: string | null; onClose: () => 
       </div>
     </div>
   </div>;
+}
+
+/** The assistant writes a little markdown (**bold**, "* " lists): show it as bold text and bullets, not stars. */
+function Rich({ text }: { text: string }) {
+  const lines = text.replace(/^\s*[*-]\s+/gm, "• ").replace(/^#+\s*/gm, "");
+  return <>{lines.split(/(\*\*[^*]+\*\*)/g).map((part, i) => /^\*\*[^*]+\*\*$/.test(part) ? <b key={i}>{part.slice(2, -2)}</b> : part.replace(/\*/g, ""))}</>;
 }
