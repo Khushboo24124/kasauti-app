@@ -23,6 +23,8 @@ export function DealDesk({ id }: { id: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ at: string; text: string } | null>(null);
   const [more, setMore] = useState(false);
+  // an upload in progress or one that failed: shown at once, so the jeweller sees the photo went up and what happened
+  const [pending, setPending] = useState<Record<string, { art: string; kind: string; url: string; status: "busy" | "error"; text?: string }>>({});
   // while an OTP waits, look for a co-pilot approval or pause every few seconds
   useEffect(() => { if (!d?.otpPurpose && !d?.paused) return; const t = setInterval(reload, 5000); return () => clearInterval(t); }, [d?.otpPurpose, d?.paused, reload]);
   if (err) return <><Header sub="Deal" /><div className="page"><div className="err">{err}</div></div></>;
@@ -77,12 +79,35 @@ export function DealDesk({ id }: { id: string }) {
   };
   const back = () => { setPage(i - 1); scrollTo(0, 0); };
   const Err = ({ at }: { at: string }) => msg?.at === at ? <Msg text={msg.text} bad /> : null;
-  const ev = (art: any, kind: string, dataUrl: string, extra: object = {}, simulate = false) => call(kind, "/evidence", { kind, articleId: art.id, dataUrl, simulate, ...extra });
+  const ev = async (art: any, kind: string, dataUrl: string, extra: object = {}, simulate = false) => {
+    const key = `${art.id}:${kind}`;
+    setPending(p => ({ ...p, [key]: { art: art.id, kind, url: dataUrl, status: "busy" } }));
+    setBusy(kind); setMsg(null);
+    try {
+      setData(await shopApi(`/shop/deals/${id}/evidence`, { body: { kind, articleId: art.id, dataUrl, simulate, ...extra } }));
+      setPending(p => { const n = { ...p }; delete n[key]; return n; });
+      return true;
+    } catch (e: any) {
+      setPending(p => ({ ...p, [key]: { art: art.id, kind, url: dataUrl, status: "error", text: e.message } }));
+      return false;
+    } finally { setBusy(null); }
+  };
+  const PendingOf = ({ art }: { art: any }) => {
+    const list = Object.entries(pending).filter(([, v]) => v.art === art.id);
+    if (!list.length) return null;
+    return <div className="row wrap" style={{ gap: 8 }}>{list.map(([k, v]) => <div key={k} className="card flat stack" style={{ padding: 6, width: 200, gap: 4, borderColor: v.status === "error" ? "var(--unfair)" : "var(--gold)" }}>
+      {v.url.startsWith("data:image") ? <img src={v.url} alt="" style={{ width: "100%", height: 110, objectFit: "cover", borderRadius: 6 }} /> : <div className="tiny muted">{v.url.startsWith("data:video") ? "Video" : v.url.startsWith("data:audio") ? "Voice note" : "File"}</div>}
+      <div className="tiny"><b>{(KIND_NAME[v.kind] ?? v.kind)}</b></div>
+      {v.status === "busy" ? <div className="tiny" style={{ color: "#8A5A00" }}>Uploading and reading... please wait</div>
+        : <><div className="tiny" style={{ color: "var(--unfair)" }}>Not saved: {v.text}</div>
+          <button className="btn sm ghost" onClick={() => setPending(p => { const n = { ...p }; delete n[k]; return n; })}>Remove</button></>}
+    </div>)}</div>;
+  };
   const Demo = ({ art, kind, label, extra, clip }: { art: any; kind: string; label: string; extra?: object; clip?: string }) =>
     d.isDemo && !isLocked ? <button className="btn sm ghost" disabled={!!busy} onClick={() => ev(art, kind, clip ? demoClip(clip) : demoImage(`${art.label}: ${label}`), extra, true)}>Demo: SIMULATED {label.toLowerCase()}</button> : null;
   const remove = (f: FileRef) => call("rm", `/files/${f.id}/remove`, { reason: "wrong upload" });
   const G = ({ art, only }: { art: any; only: string[] }) => <Gallery files={d.files} only={only} article={art.id} onRemove={isLocked || approved ? undefined : remove} />;
-  const pieceCard = (a: any, body: ReactNode) => <div key={a.id} className="card flat stack"><b>{a.label}{a.huid ? ` · HUID ${a.huid.huid}` : ""}</b>{body}</div>;
+  const pieceCard = (a: any, body: ReactNode) => <div key={a.id} className="card flat stack"><b>{a.label}{a.huid ? ` · HUID ${a.huid.huid}` : ""}</b>{body}<PendingOf art={a} /></div>;
 
   return <>
     <Header sub={MODE_LABEL[d.mode]} right={<Back onClick={() => go(`/customers/${d.customer.id}`)} label={d.customer.name} />} />
@@ -177,9 +202,8 @@ export function DealDesk({ id }: { id: string }) {
           <Calc r={d.result} />
         </>}
 
-        {P.key === "report" && <ReportPage d={d} setData={setData} call={call} Err={Err} busy={!!busy} ev={ev} Demo={Demo} G={G} />}
+        {P.key === "report" && <ReportPage d={d} setData={setData} call={call} Err={Err} busy={!!busy} ev={ev} Demo={Demo} G={G} PendingOf={PendingOf} />}
 
-        {busy && busy !== "next" && <div className="small" style={{ color: "#8A5A00" }}>Saving and reading the photo... please wait, this can take up to a minute.</div>}
         <Err at="next" /><Err at="rm" />
         <div className="row" style={{ justifyContent: "space-between", borderTop: "1px solid #EFE6D6", paddingTop: 12 }}>
           <button className="btn ghost" disabled={i === 0} onClick={back}>Back</button>
@@ -196,6 +220,7 @@ export function DealDesk({ id }: { id: string }) {
   </>;
 }
 
+const KIND_NAME: Record<string, string> = { bill: "Old bill", bis: "BIS CARE screenshot", weight: "Scale photo", less: "Stones / dirt weight", photo: "Photo", video: "Video", scale: "Mat photo", view: "Mat photo (height)", report: "Test report", machine_video: "Machine video", test_photo: "Test photo", voice: "Voice note", after: "Weight after the lab", melt: "Melting photo", release_weight: "Weight at release", release_photo: "Photo at release" };
 const testName = (t: any) => t.method === "self" ? `shop check, ${t.technique}` : t.method === "simulated" ? `SIMULATED ${t.measuredBy === "machine" ? "machine" : "lab"} reading` : t.measuredBy === "machine" ? "machine" : `lab${t.lab ? `, ${t.lab}` : ""}`;
 
 function Pieces({ d, locked, call, busy, Err }: any) {
@@ -334,7 +359,7 @@ function LoanAmount({ d, call, Err, locked }: any) {
   </div>;
 }
 
-function ReportPage({ d, setData, call, Err, busy, ev, Demo, G }: any) {
+function ReportPage({ d, setData, call, Err, busy, ev, Demo, G, PendingOf }: any) {
   const D = d.data, loan = d.mode === "pledge";
   if (!D.otp2At) return <div className="small muted">The report is ready after the final OK.</div>;
   const reportUrl = `${location.origin}/d/${d.id}?k=${d.viewKey}`;
@@ -346,14 +371,14 @@ function ReportPage({ d, setData, call, Err, busy, ev, Demo, G }: any) {
     </div>
     {!loan && d.status === "approved" && <>
       <div className="small muted">The pieces are now in Stock as "old gold to melt". Melting photos are optional.</div>
-      {D.articles.map((a: any) => <div key={a.id} className="row wrap" style={{ gap: 8, alignItems: "center" }}><b className="small">{a.label}</b><Pick label="Melting photo" ghost disabled={busy} onData={(u: string) => ev(a, "melt", u)} /><Demo art={a} kind="melt" label="Melting photo" /><G art={a} only={["melt"]} /></div>)}
+      {D.articles.map((a: any) => <div key={a.id} className="row wrap" style={{ gap: 8, alignItems: "center" }}><b className="small">{a.label}</b><Pick label="Melting photo" ghost disabled={busy} onData={(u: string) => ev(a, "melt", u)} /><Demo art={a} kind="melt" label="Melting photo" /><G art={a} only={["melt"]} /><PendingOf art={a} /></div>)}
       <button className="btn sm" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => call("close", "/close", {})}>Close deal</button><Err at="close" /><Err at="melt" />
     </>}
-    {loan && <LoanAfter d={d} setData={setData} ev={ev} Demo={Demo} G={G} busy={busy} Err={Err} />}
+    {loan && <LoanAfter d={d} setData={setData} ev={ev} Demo={Demo} G={G} busy={busy} Err={Err} PendingOf={PendingOf} />}
   </div>;
 }
 
-function LoanAfter({ d, setData, ev, Demo, G, busy, Err }: any) {
+function LoanAfter({ d, setData, ev, Demo, G, busy, Err, PendingOf }: any) {
   const { data: loans } = useLoad(() => shopApi<any[]>("/shop/loans"), [d.status]);
   const loan = loans?.find(l => l.dealId === d.id);
   const arts: any[] = d.data.articles;
@@ -369,6 +394,7 @@ function LoanAfter({ d, setData, ev, Demo, G, busy, Err }: any) {
           <Pick label="Photo now" ghost disabled={busy} onData={(u: string) => ev(a, "release_photo", u)} /><Demo art={a} kind="release_photo" label="Release photo" />
         </div>
         <G art={a} only={["release_weight", "release_photo"]} />
+        <PendingOf art={a} />
       </div>)}
       <Err at="release_weight" /><Err at="release_photo" />
       <OtpBox deal={d} purpose="release" ready={ready} setData={setData} />
