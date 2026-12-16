@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { AppEnv, Shop } from "./env";
 import { secretOf } from "./env";
 import { connect } from "./db/client";
+import { ensureSchema } from "./db/ensure";
 import { HttpError, toResponse } from "./lib/http";
 import { readToken } from "./lib/crypto";
 import { auth } from "./routes/auth";
@@ -26,7 +27,7 @@ app.get("/health", c => c.json({ ok: true, time: new Date().toISOString() }));
 app.use("*", async (c, next) => {
   const sql = connect(c.env.DATABASE_URL);
   c.set("sql", sql);
-  try { await next(); } finally { c.executionCtx?.waitUntil?.(sql.end({ timeout: 2 })) ?? (await sql.end({ timeout: 2 })); }
+  try { await ensureSchema(sql); await next(); } finally { c.executionCtx?.waitUntil?.(sql.end({ timeout: 2 })) ?? (await sql.end({ timeout: 2 })); }
 });
 
 app.route("/auth", auth);
