@@ -1,6 +1,7 @@
 // The handshake report: the same record for the shop, the customer and the family co-pilot.
 // The co-pilot's link can also pause, resume and approve while an OTP is waiting.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { shareReceipt } from "../../lib/receipt";
 import QRCode from "qrcode";
 import { Header } from "../../components/layout";
 import { Checklist, Gallery, Msg, Timeline } from "../../components/ui";
@@ -90,7 +91,10 @@ export function Report({ id, cust }: { id: string; cust?: CustView }) {
         <canvas ref={qrRef} style={{ width: 120, height: 120 }} />
         <div className="small">Scan to open this record and check it is unchanged. The signature above is checked by the server every time the record is opened.</div>
       </div>}
-      <button className="btn ghost noprint" onClick={() => print()}>Print or save as PDF</button>
+      <div className="row wrap noprint" style={{ gap: 8 }}>
+        {r.result && <button className="btn ghost" onClick={() => shareReceipt(r, cust ? `${location.origin}/me/r/${r.id}` : location.href)}>Save or share receipt image</button>}
+        <button className="btn ghost" onClick={() => print()}>Print or save as PDF</button>
+      </div>
   </>;
   return cust ? body : <div className="app wide"><Header sub="Kasauti handshake report" /><div className="page">{body}</div></div>;
 }

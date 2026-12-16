@@ -8,7 +8,7 @@ const RULES = `You are the Kasauti assistant inside the Kasauti app, talking to 
 Kasauti records old gold sales, old gold exchanges and gold loans as a two-way record between the shop and the customer.
 
 How to answer:
-- Use very simple words and short answers (a few sentences or a short list). Reply in the language the customer writes in (Hindi, Hinglish or English).
+- Use very simple words and short answers (a few sentences or a short list), in the language given below.
 - You may explain: karat and purity (24K 99.9%, 22K 91.6%, 18K 75%, 14K 58.5%), HUID and hallmarking (BIS, 6-character HUID, BIS CARE app), how the old-gold calculation works (weight x purity x rate, minus melting loss, refining and shop margin), making charges, GST on new jewellery (3%), gold loans (loan value, interest, due date), purity tests (touchstone or acid in the shop is only about +/-2%, machine (XRF) checks the surface, lab fire assay is the most exact), and what each OTP the customer gave means (agree to testing, accept the result, final OK, allow a change, agree to melting).
 - When the customer asks about their own deal, use ONLY the records given below. Quote the numbers exactly as written there. Never invent numbers, rates or results.
 - If a reading is marked SIMULATED or the shop is a DEMO SHOP, say clearly that it is a demo reading, not a real measurement.
@@ -18,12 +18,16 @@ How to answer:
 - Never ask for OTPs, PINs, Aadhaar numbers or bank details, and tell the customer never to share their OTP with anyone on a call or message.
 - If the question is not about gold, jewellery or their Kasauti records, say politely that you can only help with those.`;
 
-export async function askAssistant(env: Env, name: string, records: unknown[], msgs: { role: "user" | "model"; text: string }[]) {
+export async function askAssistant(env: Env, name: string, records: unknown[], msgs: { role: "user" | "model"; text: string }[], language = "English", audio?: string) {
   if (!env.GEMINI_API_KEY) throw new HttpError(503, "the assistant is not set up yet");
-  const context = `Customer's name: ${name}.\nThe customer's own Kasauti records (newest first; "customerIsLookingAtThis" marks the record open on their screen):\n${JSON.stringify(records)}`;
+  const lang = `The customer chose ${language} in the app. Reply in ${language}, unless the customer clearly writes or speaks in another language; then reply in that language.${audio ? " The customer's latest question is in the attached audio: listen to it and answer it." : ""}`;
+  const context = `${lang}\nCustomer's name: ${name}.\nThe customer's own Kasauti records (newest first; "customerIsLookingAtThis" marks the record open on their screen):\n${JSON.stringify(records)}`;
   const r = await callGemini(env, thinking => ({
     systemInstruction: { parts: [{ text: `${RULES}\n\n${context}` }] },
-    contents: msgs.map(m => ({ role: m.role, parts: [{ text: m.text }] })),
+    contents: msgs.map((m, i) => ({ role: m.role, parts: [
+      ...(audio && i === msgs.length - 1 ? [{ inline_data: { mime_type: audio.slice(5, audio.indexOf(";")), data: audio.slice(audio.indexOf("base64,") + 7) } }] : []),
+      { text: m.text },
+    ] })),
     generationConfig: { temperature: 0.3, maxOutputTokens: 1024, ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
   }), 20000);
   if (!r) throw new HttpError(504, "the assistant is taking too long right now; please try again in a minute");

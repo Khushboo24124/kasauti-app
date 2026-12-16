@@ -123,7 +123,7 @@ export function checklist(row: any, data: any, cu: any, files: F[]) {
   const result: [string, boolean][] = [["Customer agreed to testing (OTP)", !!data.otp1At]];
   for (const a of arts) {
     const n = countsOf(files, a.id), L = articleLabel(data, a), t = a.test;
-    const testDone = !!t && (t.method === "self" ? n.selfPhotos >= 2 && n.voice > 0 : t.measuredBy === "machine" && t.method !== "simulated" ? n.machineVideo > 0 : true);
+    const testDone = !!t && (t.method === "self" ? n.voice > 0 : t.measuredBy === "machine" && t.method !== "simulated" ? n.machineVideo > 0 : true);
     result.push([`${L}: purity checked, result chosen for the bill`, testDone]);
     if (t?.sentOut) result.push([`${L}: back from the lab, weight matches`, t.afterCheck?.ok === true]);
   }
@@ -209,6 +209,7 @@ export async function dealView(sql: Sql, env: Env, shop: Shop, id: string) {
     copilot: row.copilot_name ? { name: row.copilot_name, phone: row.copilot_phone } : null,
     data: { ...data, articles: (data.articles ?? []).map((a: any) => ({ ...a, label: articleLabel(data, a), counts: countsOf(files, a.id), meltApproved: meltApproved(data, a.id) })) },
     result: row.result, signed: !!row.signature, viewKey: row.view_key, copilotKey: row.copilot_key, isDemo: shop.is_demo, removable,
+    shop: { name: shop.name, city: (shop as any).city, gstin: (shop as any).gstin, bisReg: (shop as any).bis_reg, phone: (shop as any).phone },
     files, customerFiles: await filesOf(sql, env, "customer", cu.id, ["id_doc"]), events: await eventsOf(sql, "deal", id),
     concerns: (await sql`select k.id, k.file_id, k.message, k.reply, k.replied_at, k.created_at, a.name from concerns k join customer_accounts a on a.id = k.account_id where k.deal_id = ${id} order by k.created_at`)
       .map((k: any) => ({ id: k.id, fileId: k.file_id, message: k.message, reply: k.reply, repliedAt: k.replied_at, at: k.created_at, by: k.name })),
@@ -523,7 +524,6 @@ deals.post("/:id/self-test", async c => {
   if (!a.weight?.grossMg) throw new HttpError(409, `${L}: weigh it on the scale photo before the purity test`);
   const files = await filesOf(sql, c.env, "deal", id);
   const n = countsOf(files, a.id);
-  if (n.selfPhotos < 2) throw new HttpError(400, "add at least 2 photos of the test (stone, acid, melting)");
   if (!n.voice) throw new HttpError(400, "record the voice note of your judgement");
   const grade = String(b.purityBp ?? "");
   if (!(grade in GRADES)) throw new HttpError(400, "choose the karat you judged", "purity");

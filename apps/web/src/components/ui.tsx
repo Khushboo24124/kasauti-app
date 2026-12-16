@@ -5,15 +5,50 @@ import { when } from "../lib/format";
 
 /** Camera / file button. Photos are compressed; videos and audio go as they are. */
 /** max: longest side in px for photos; documents with small print (ID, bill, lab report) use a larger size. */
+/** Photo button. Images: "label" opens the camera inside the app (phone or laptop), "From gallery" picks a saved photo.
+ *  Video and audio: the phone's own picker (it offers the camera there). */
 export function Pick({ label, accept = "image/*", disabled, onData, ghost, max = 1600 }: { label: string; accept?: string; disabled?: boolean; ghost?: boolean; max?: number; onData: (dataUrl: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
+  const [cam, setCam] = useState(false);
+  const image = accept.startsWith("image");
+  const canCam = image && typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
   return <>
-    <input ref={ref} type="file" accept={accept} capture="environment" hidden onChange={async e => {
+    <input ref={ref} type="file" accept={accept} {...(image ? {} : { capture: "environment" as const })} hidden onChange={async e => {
       const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
       onData(f.type.startsWith("image/") ? await compress(f, max) : await fileToDataUrl(f));
     }} />
-    <button className={`btn sm${ghost ? " ghost" : ""}`} disabled={disabled} onClick={() => ref.current?.click()}>{label}</button>
+    <button className={`btn sm${ghost ? " ghost" : ""}`} disabled={disabled} onClick={() => canCam ? setCam(true) : ref.current?.click()}>{label}</button>
+    {canCam && <button className="btn sm ghost" disabled={disabled} title="Pick a saved photo" onClick={() => ref.current?.click()}>From gallery</button>}
+    {cam && <Camera max={max} onClose={() => setCam(false)} onShot={u => { setCam(false); onData(u); }} onFail={() => { setCam(false); ref.current?.click(); }} />}
   </>;
+}
+
+/** Live camera in a full-screen box: back camera on phones, webcam on laptops. */
+function Camera({ max, onShot, onClose, onFail }: { max: number; onShot: (dataUrl: string) => void; onClose: () => void; onFail: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let stream: MediaStream | null = null, stop = false;
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false })
+      .then(s => { if (stop) { s.getTracks().forEach(t => t.stop()); return; } stream = s; const v = video.current!; v.srcObject = s; v.play().catch(() => {}); setReady(true); })
+      .catch(() => { if (!stop) { alert("Camera not available here. Pick a saved photo instead."); onFail(); } });
+    return () => { stop = true; stream?.getTracks().forEach(t => t.stop()); };
+  }, []); // eslint-disable-line
+  const shoot = async () => {
+    const v = video.current!; if (!v.videoWidth) return;
+    const cv = document.createElement("canvas"); cv.width = v.videoWidth; cv.height = v.videoHeight;
+    cv.getContext("2d")!.drawImage(v, 0, 0);
+    const blob: Blob = await new Promise(res => cv.toBlob(b => res(b!), "image/jpeg", 0.92));
+    onShot(await compress(new File([blob], "camera.jpg", { type: "image/jpeg" }), max));
+  };
+  return <div className="noprint" style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,.92)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 14 }}>
+    <video ref={video} playsInline muted style={{ maxWidth: "100%", maxHeight: "72vh", borderRadius: 12, background: "#000" }} />
+    {!ready && <div style={{ color: "#fff" }}>Opening the camera...</div>}
+    <div className="row" style={{ gap: 12 }}>
+      <button className="btn gold" disabled={!ready} onClick={shoot}>Take photo</button>
+      <button className="btn ghost" style={{ color: "#fff", borderColor: "rgba(255,255,255,.5)" }} onClick={onClose}>Cancel</button>
+    </div>
+  </div>;
 }
 
 /** Voice note of the jeweller's judgement, recorded in the browser (falls back to picking an audio file). */

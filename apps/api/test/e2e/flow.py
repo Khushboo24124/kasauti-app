@@ -87,8 +87,9 @@ s, o = call(f"/shop/deals/{D}/otp", {"purpose": "otp1"}); ok(bool(o.get("copilot
 expect(call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]}), 200, "consent to test given")
 expect(call(f"/shop/deals/{D}/articles", {"kind": "coin"}), 409, "no new pieces after consent")
 # piece 1: shop check first, then a RAWA lab report (needs the melt consent); jeweller chooses which result to use
-ev(A1, "test_photo"); ev(A1, "test_photo"); ev(A1, "voice", url=clip("audio/webm"), sim=False)
-d = expect(call(f"/shop/deals/{D}/self-test", {"articleId": A1, "purityBp": "9160", "technique": "touchstone"}), 200, "shop check recorded")
+expect(call(f"/shop/deals/{D}/self-test", {"articleId": A1, "purityBp": "9160", "technique": "touchstone"}), 400, "shop check needs the voice note", "voice note")
+ev(A1, "voice", url=clip("audio/webm"), sim=False)
+d = expect(call(f"/shop/deals/{D}/self-test", {"articleId": A1, "purityBp": "9160", "technique": "touchstone"}), 200, "shop check recorded with the voice note only (no photos)")
 expect(ev(A1, "report", method="lab", simulatedSample="RAWA"), 409, "melted-sample report refused without melt consent", "consent to melt")
 s, o = call(f"/shop/deals/{D}/otp", {"purpose": "melt", "articleIds": [A1]}); ok(s == 200, "melt OTP sent")
 expect(call(f"/deals/{D}/copilot", {"k": d["copilotKey"], "action": "approve"}, auth=False), 200, "co-pilot approves melt")
@@ -101,7 +102,6 @@ ok(d["data"]["articles"][0]["test"]["id"] == selfid, "chosen test used")
 labid = [x for x in d["data"]["articles"][0]["tests"] if x["method"] != "self"][0]["id"]
 call(f"/shop/deals/{D}/choose-test", {"articleId": A1, "testId": labid})
 # piece 2: self test; removing its voice note reopens it
-ev(A2, "test_photo"); ev(A2, "test_photo")
 d = expect(ev(A2, "voice", url=clip("audio/webm"), sim=False), 200, "voice note")
 expect(call(f"/shop/deals/{D}/self-test", {"articleId": A2, "purityBp": "9160", "technique": "melt"}), 409, "self test by melting needs melt consent")
 d = expect(call(f"/shop/deals/{D}/self-test", {"articleId": A2, "purityBp": "9160", "technique": "touchstone"}), 200, "self test recorded")

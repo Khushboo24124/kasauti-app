@@ -169,7 +169,9 @@ me.post("/assistant", async c => {
     const { row, data } = await loadDeal(sql, null, r.id);
     return summarise(row, data, r, looking === r.id);
   }));
-  const answer = await askAssistant(c.env, acc.name, detail, msgs);
+  const LANG: Record<string, string> = { en: "English", hi: "Hindi (Devanagari script)", kn: "Kannada (Kannada script)", bn: "Bengali (Bengali script)" };
+  const audio = typeof b.audio === "string" && /^data:audio\/[\w.+-]+(;codecs=[\w.,-]+)?;base64,/.test(b.audio) && b.audio.length < 1_500_000 ? b.audio : undefined;
+  const answer = await askAssistant(c.env, acc.name, detail, msgs, LANG[String(b.lang)] ?? "English", audio);
   return c.json({ answer });
 });
 

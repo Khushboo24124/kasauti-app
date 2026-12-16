@@ -80,6 +80,17 @@ Anything not possible is left unticked with the reason.
 - [x] Shop QR: every shop gets its own QR (Settings, printable). The customer scans it at the counter (in the app or with the phone camera) and sees the deal going on now for their number, plus earlier records at that shop
 - [x] Assistant (Gemini) opens from every screen: simple words, Hindi or English, answers from the customer's own records only, says when readings are SIMULATED, never judges the jeweller, no investment advice; when unsure it tells the customer to ask another jeweller, a BIS hallmarking centre or lab, or a family member they trust. At most 40 questions a day
 
+- [x] Customer app in English, Hindi, Kannada and Bengali (choice kept on the phone); the assistant replies in the chosen language. Kannada and Bengali text to be checked by a native speaker. Jeweller screens and the record details are still English
+- [x] Assistant mic: speech typed into the box in the chosen language where the browser supports it; elsewhere the voice is recorded (max 30 s) and sent to the assistant
+- [x] Customer sign-in page has "I am a jeweller: shop login"
+
+## Jeweller side (16 Dec)
+- [x] Leaving a deal and coming back opens the step you were on
+- [x] Locked step shows everything saved; an Edit button sends the customer an OTP, and only after it is entered can anything be changed or removed
+- [x] Photo buttons open the camera inside the app (phone or laptop); "From gallery" picks a saved photo
+- [x] Shop check: voice note only, no photos
+- [x] Receipt as an image: on a phone it opens the Share menu (pick WhatsApp); on a laptop it downloads and WhatsApp Web opens. SIMULATED readings printed in a yellow band. Customers can save it from their record too
+
 ## Kasauti measuring mat (A4)
 - [x] Printable A4 mat: a signed QR in each corner, ruler along the bottom and left side (horizontal and vertical), 10 cm test line
 - [x] Printed at exact size; the jeweller checks the 10 cm line with a ruler before the mat is accepted

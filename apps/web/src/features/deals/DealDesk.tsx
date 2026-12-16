@@ -14,12 +14,16 @@ import { inr } from "../../lib/format";
 import { ScaleStep } from "./ScaleStep";
 import { Calc } from "./Calc";
 import { OtpBox } from "./OtpBox";
+import { receiptCanvas, shareReceipt } from "../../lib/receipt";
 
 type Page = { key: string; title: string; lockStep?: string; hint: string };
 
 export function DealDesk({ id }: { id: string }) {
   const { data: d, err, setData, reload } = useLoad(() => shopApi<any>(`/shop/deals/${id}`), [id]);
-  const [page, setPage] = useState<number | null>(null);
+  // the step on screen is remembered per deal, so leaving and coming back opens the same step
+  const stepKey = `kasauti.step.${id}`;
+  const [pageKey, setPageKey] = useState<string | null>(() => { try { return localStorage.getItem(stepKey); } catch { return null; } });
+  const [editAsk, setEditAsk] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ at: string; text: string } | null>(null);
   const [more, setMore] = useState(false);
@@ -64,7 +68,9 @@ export function DealDesk({ id }: { id: string }) {
   // open on the first step not yet confirmed with Next (a locked step counts as confirmed)
   const firstRaw = pages.findIndex(p => p.lockStep ? !locked(p.lockStep) && !(p.key === "pieces" && D.otp1At) : !done[p.key]);
   const first = firstRaw === -1 ? pages.length - 1 : firstRaw;
-  const i = Math.min(page ?? first, pages.length - 1);
+  const saved = pageKey ? pages.findIndex(p => p.key === pageKey) : -1;
+  const i = saved >= 0 ? saved : Math.min(first, pages.length - 1);
+  const setPage = (k: number) => { const key = pages[Math.max(0, Math.min(k, pages.length - 1))].key; setPageKey(key); setEditAsk(false); try { localStorage.setItem(stepKey, key); } catch { /* private mode */ } };
   const P = pages[i];
   const isLocked = locked(P.lockStep) || (P.key === "pieces" && !!D.otp1At);
 
@@ -133,9 +139,18 @@ export function DealDesk({ id }: { id: string }) {
         <h2 style={{ margin: 0 }}>{P.title}</h2>
         <div className="small muted">{P.hint}</div>
         {isLocked && !approved && !closed && P.lockStep && <div className="card flat stack" style={{ borderColor: "#E5C46B" }}>
-          <div className="small"><b>This step is locked.</b> {P.key === "pieces" && D.otp1At ? "The customer agreed to testing these pieces; start a new deal for more." : "To change anything here, the customer must allow it by OTP. The change is recorded."}</div>
-          {!(P.key === "pieces" && D.otp1At) && <OtpBox deal={d} purpose="unlock" step={P.lockStep} ready={!d.paused} setData={setData} />}
+          {P.key === "pieces" && D.otp1At
+            ? <div className="small"><b>Saved and locked.</b> The customer agreed to testing these pieces; start a new deal for more.</div>
+            : <>
+              <div className="row wrap" style={{ justifyContent: "space-between", gap: 8 }}>
+                <div className="small"><b>Saved and locked.</b> Everything saved on this step is shown below. Something wrong? Press Edit: the customer gets an OTP, and only after they allow it can you change or remove anything here.</div>
+                {!(editAsk || D.pendingUnlock === P.lockStep) && <button className="btn sm" onClick={() => setEditAsk(true)}>Edit</button>}
+              </div>
+              {(editAsk || D.pendingUnlock === P.lockStep) && <OtpBox deal={d} purpose="unlock" step={P.lockStep} ready={!d.paused} setData={setData} />}
+            </>}
         </div>}
+        {!isLocked && P.lockStep && (D.unlocks ?? []).some((u: any) => u.step === P.lockStep) && !(D.locked ?? []).includes(P.lockStep) && !approved
+          && <div className="small" style={{ color: "#8A5A00" }}>The customer allowed changes on this step. Make the change, then press Next to save and lock it again.</div>}
 
         {P.key === "pieces" && <Pieces d={d} locked={isLocked} call={call} busy={!!busy} Err={Err} />}
 
@@ -270,7 +285,7 @@ function Purity({ d, a, locked, busy, ev, call, Err, Demo, setData, G }: any) {
     {!locked && mode === "choose" && <div className="stack">
       <b className="small">How will you check it?</b>
       <div className="grid3">
-        <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("self")}><b>Shop check</b><span className="small muted">Touchstone or acid in your shop. Photos and your voice note. About ±2%.</span></button>
+        <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("self")}><b>Shop check</b><span className="small muted">Touchstone or acid in your shop, with your voice note. About ±2%.</span></button>
         <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("machine")}><b>Machine in the shop</b><span className="small muted">Photo of the machine's result and a short video.</span></button>
         <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("lab")}><b>Lab report</b><span className="small muted">Photo of the lab's report. Read and checked automatically.</span></button>
       </div>
@@ -279,8 +294,7 @@ function Purity({ d, a, locked, busy, ev, call, Err, Demo, setData, G }: any) {
 
     {!locked && mode === "self" && <div className="stack">
       <b className="small">Shop check</b>
-      <div className="small">{a.counts.selfPhotos} photo(s) of the check · voice note {a.counts.voice ? "added" : "needed"}</div>
-      <div className="row wrap" style={{ gap: 8 }}><Pick label="Photo of the check" disabled={busy} onData={(u: string) => ev(a, "test_photo", u)} /><Demo art={a} kind="test_photo" label="Test photo" /></div>
+      <div className="small">Record a voice note: what you checked and what you found. Voice note {a.counts.voice ? <b style={{ color: "var(--fair)" }}>added</b> : <b>needed</b>}.</div>
       <VoiceNote disabled={busy} onData={u => ev(a, "voice", u)} />
       <div className="grid2">
         <Field label="Your result"><select className="in" value={self.purityBp} onChange={e => setSelf({ ...self, purityBp: e.target.value })}>{GRADES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
@@ -366,7 +380,7 @@ function ReportPage({ d, setData, call, Err, busy, ev, Demo, G, PendingOf }: any
   return <div className="stack">
     <div className="row wrap" style={{ gap: 8 }}>
       <a className="btn sm" href={reportUrl} target="_blank" rel="noreferrer">Open report</a>
-      <a className="btn sm ghost" href={`https://wa.me/91${d.customer.phone}?text=${encodeURIComponent(`Your Kasauti report: ${reportUrl}`)}`} target="_blank" rel="noreferrer">Send to customer on WhatsApp</a>
+      <ReceiptButtons d={d} reportUrl={reportUrl} />
       {d.copilot && <a className="btn sm ghost" href={`https://wa.me/91${d.copilot.phone}?text=${encodeURIComponent(`Final report for ${d.customer.name}: ${location.origin}/d/${d.id}?k=${d.copilotKey}`)}`} target="_blank" rel="noreferrer">Send to {d.copilot.name}</a>}
     </div>
     {!loan && d.status === "approved" && <>
@@ -435,4 +449,23 @@ function CustomerMessages({ d, reload }: { d: any; reload: () => void }) {
     <div className="tiny muted">If something was uploaded wrongly, the customer must allow the change by OTP on that step. Every message and reply stays in the history.</div>
     {err && <div className="err">{err}</div>}
   </div>;
+}
+
+// The receipt as a picture: on a phone it goes into the Share menu (choose WhatsApp); on a laptop it downloads and WhatsApp Web opens.
+function ReceiptButtons({ d, reportUrl }: { d: any; reportUrl: string }) {
+  const [img, setImg] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const send = async () => {
+    setNote(null);
+    try {
+      const how = await shareReceipt(d, reportUrl, d.customer.phone);
+      setNote(how === "downloaded" ? "Receipt image downloaded and WhatsApp opened: attach the image in the chat with the customer." : how === "shared" ? "Receipt shared." : null);
+    } catch (e: any) { setNote(`Could not make the receipt: ${e.message}`); }
+  };
+  return <>
+    <button className="btn sm" onClick={send}>Send receipt on WhatsApp</button>
+    <button className="btn sm ghost" onClick={async () => setImg(img ? null : (await receiptCanvas(d, reportUrl)).toDataURL("image/png"))}>{img ? "Hide receipt" : "See receipt"}</button>
+    {note && <div className="small" style={{ flexBasis: "100%" }}>{note}</div>}
+    {img && <img src={img} alt="Receipt" style={{ flexBasis: "100%", maxWidth: 420, border: "1px solid #E5D9C3", borderRadius: 8 }} />}
+  </>;
 }
