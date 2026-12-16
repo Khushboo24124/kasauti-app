@@ -20,6 +20,8 @@ export async function receiptCanvas(d: any, reportUrl: string): Promise<HTMLCanv
   for (const a of r?.articles ?? []) {
     lines.push({ text: `${a.label}${a.huid ? `  ·  HUID ${a.huid}` : ""}`, bold: true, size: 30, gap: 14 });
     lines.push({ text: `${a.netMg} g net  ·  ${a.purity}% gold, by ${a.evidence}`, color: a.evidence?.includes("SIMULATED") ? RED : INK });
+    const t = (d.data?.articles ?? []).find((x: any) => x.id === a.id)?.test;
+    if (t?.transcript) lines.push({ text: `Jeweller's voice verdict: "${t.transcript}" (recording in the full record)`, size: 22, color: MUTED });
     if (a.claim) lines.push({ text: `Old bill said ${a.claim.karat} (${a.claim.claimed}%); test found ${a.claim.tested}%`, color: a.claim.lowerBy ? RED : GREEN, size: 24 });
     if (loan) lines.push({ text: `Gold value at Rs ${a.rate}/g`, right: inr(a.gold) });
     else lines.push({ text: `Value of this piece (${a.payoutOfGold}% of gold value)`, right: inr(a.payout) });
@@ -90,13 +92,13 @@ export async function shareReceipt(d: any, reportUrl: string, phone?: string): P
   const cv = await receiptCanvas(d, reportUrl);
   const blob: Blob = await new Promise(res => cv.toBlob(b => res(b!), "image/png"));
   const file = new File([blob], `Kasauti receipt ${d.id}.png`, { type: "image/png" });
-  const text = `Kasauti receipt, deal ${d.id}`;
+  const text = `Kasauti receipt, deal ${d.id}. Full record with photos and the jeweller's voice verdict: ${reportUrl}`;
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], text }); return "shared"; }
     catch (e: any) { if (e?.name === "AbortError") return "cancelled"; }
   }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  if (phone) window.open(`https://wa.me/91${phone}?text=${encodeURIComponent(`${text} (image attached)`)}`, "_blank");
+  if (phone) window.open(`https://wa.me/91${phone}?text=${encodeURIComponent(`${text} (receipt image attached)`)}`, "_blank");
   return "downloaded";
 }

@@ -24,7 +24,7 @@ export async function publicDealView(sql: any, env: any, row: any, data: any, ro
     customer: { name: cu.name, phone: `xxxxxx${String(cu.phone).slice(-4)}`, idDoc: cu.id_doc_type ? { type: cu.id_doc_type, last4: cu.id_last4 } : null },
     copilot: row.copilot_name ? { name: row.copilot_name } : null,
     data: { ...data, rates: undefined, articles: (data.articles ?? []).map((a: any) => ({ ...a, label: articleLabel(data, a), counts: countsOf(files, a.id) })) }, result: row.result, loan: loan ? { status: loan.status, dueAt: loan.due_at } : null,
-    files: opts.voice ? files : files.filter(f => f.kind !== "voice"),
+    files,   // the jeweller's voice verdict is part of the record: the customer and the co-pilot hear it too
     events: await eventsOf(sql, "deal", row.id), signed: !!row.signature, verified, checklist: checklist(row, data, cu, files),
   };
 }

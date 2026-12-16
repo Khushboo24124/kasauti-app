@@ -1,6 +1,6 @@
 // Small shared pieces: file pickers, voice recorder, evidence gallery, timeline, checklist.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { compress, fileToDataUrl } from "../lib/media";
+import { compress, fileToDataUrl, toWav } from "../lib/media";
 import { when } from "../lib/format";
 
 /** Camera / file button. Photos are compressed; videos and audio go as they are. */
@@ -52,7 +52,7 @@ function Camera({ max, onShot, onClose, onFail }: { max: number; onShot: (dataUr
 }
 
 /** Voice note of the jeweller's judgement, recorded in the browser (falls back to picking an audio file). */
-export function VoiceNote({ disabled, onData }: { disabled?: boolean; onData: (dataUrl: string) => void }) {
+export function VoiceNote({ disabled, onData, label = "Record voice note" }: { disabled?: boolean; onData: (dataUrl: string) => void; label?: string }) {
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const [secs, setSecs] = useState(0);
   useEffect(() => { if (!rec) return; const t = setInterval(() => setSecs(s => s + 1), 1000); return () => clearInterval(t); }, [rec]);
@@ -61,14 +61,16 @@ export function VoiceNote({ disabled, onData }: { disabled?: boolean; onData: (d
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const r = new MediaRecorder(stream); const parts: Blob[] = [];
       r.ondataavailable = e => parts.push(e.data);
-      r.onstop = async () => { stream.getTracks().forEach(t => t.stop()); onData(await fileToDataUrl(new Blob(parts, { type: r.mimeType || "audio/webm" }))); };
+      r.onstop = async () => { stream.getTracks().forEach(t => t.stop()); onData(await fileToDataUrl(await toWav(new Blob(parts, { type: r.mimeType || "audio/webm" })))); };
       r.start(); setSecs(0); setRec(r);
     } catch { alert("Microphone not available. Use 'Pick an audio file' instead."); }
   };
+  // a picked recording is turned into WAV as well, so the verdict can be listened to
+  const picked = async (dataUrl: string) => onData(await fileToDataUrl(await toWav(await (await fetch(dataUrl)).blob())));
   return <div className="row wrap" style={{ gap: 8 }}>
-    {!rec ? <button className="btn sm" disabled={disabled} onClick={start}>Record voice note</button>
+    {!rec ? <button className="btn sm" disabled={disabled} onClick={start}>{label}</button>
       : <button className="btn sm green" onClick={() => { rec.stop(); setRec(null); }}>Stop and save ({secs}s)</button>}
-    <Pick label="Pick an audio file" accept="audio/*" ghost disabled={disabled || !!rec} onData={onData} />
+    <Pick label="Pick an audio file" accept="audio/*" ghost disabled={disabled || !!rec} onData={picked} />
   </div>;
 }
 

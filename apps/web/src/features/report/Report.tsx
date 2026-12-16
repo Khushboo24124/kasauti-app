@@ -10,6 +10,23 @@ import { inr, when } from "../../lib/format";
 import { Calc } from "../deals/Calc";
 import { MODE_LABEL, STATUS_LABEL, statusBadge } from "../customers/labels";
 
+/** How a purity result was found, in plain words. */
+const howTested = (t: any) => {
+  const sim = t.method === "simulated" ? "SIMULATED " : "";
+  if (t.measuredBy === "hallmark") return `${sim}BIS hallmark record (HUID ${t.huid}, ${t.hallmarkPurity ?? ""})`;
+  if (t.method === "self" || t.measuredBy === "self") return `${sim}the jeweller's own test (${t.technique}), spoken verdict recorded`;
+  if (t.method === "simulated") return `SIMULATED ${t.measuredBy} reading`;
+  return t.measuredBy;
+};
+
+/** The jeweller's spoken verdict: what was heard, and the recording itself, for the customer to keep. */
+function VoiceVerdict({ t, files }: { t: any; files: any[] }) {
+  const f = files.find((x: any) => x.id === t.voiceFileId);
+  return <div className="stack" style={{ gap: 4, margin: "4px 0" }}>
+    <div className="tiny">Jeweller's voice verdict: <i>"{t.transcript}"</i></div>
+    {f && <audio src={f.url} controls preload="none" style={{ width: "100%", maxWidth: 360 }} />}
+  </div>;
+}
 const STEP_NAME: Record<string, string> = { pieces: "the list of jewellery", bill: "old bill and HUID", weight: "weight", photos: "photos", mat: "size on the mat", test: "purity test", deal: "new jewellery, loan amount and payment" };
 
 /** cust: the customer app shows the same record, loaded with the customer's sign-in, with its own panels on top. */
@@ -67,10 +84,11 @@ export function Report({ id, cust }: { id: string; cust?: CustView }) {
           {a.huid && <div className="small">HUID {a.huid.huid}: {a.huid.purity}, {a.huid.grossWeightG} g, hallmarked {a.huid.hallmarkDate} {a.huid.checks.map((c: any) => <span key={c.text} style={{ color: c.ok ? "var(--fair)" : "var(--unfair)" }}> · {c.text}</span>)} <span className="tiny muted">({a.huid.source})</span></div>}
           {a.weight?.grossMg && <div className="small">Weight {(Number(a.weight.grossMg) / 1000).toFixed(3)} g{a.weight.lessMg ? `, less ${(Number(a.weight.lessMg) / 1000).toFixed(3)} g stones / dirt` : ""} <span className="tiny muted">({a.weight.weightSource})</span></div>}
           {a.size?.mm && <div className="small">Size on the Kasauti mat: {Object.entries(a.size.mm).map(([k, v]) => `${k} ${v} mm`).join(", ")}</div>}
-          {a.test && <div className="small">Purity {(Number(a.test.purityBp) / 100).toFixed(2)}% by {a.test.method === "self" ? `the jeweller's own test (${a.test.technique})` : a.test.method === "simulated" ? "SIMULATED reading" : a.test.measuredBy}{a.test.reportNo ? `, report ${a.test.reportNo}` : ""}{a.test.lab ? `, ${a.test.lab}` : ""}{a.test.sampleType ? `, sample ${a.test.sampleType}` : ""}
+          {a.test && <div className="small">Purity {(Number(a.test.purityBp) / 100).toFixed(2)}% by {howTested(a.test)}{a.test.reportNo ? `, report ${a.test.reportNo}` : ""}{a.test.lab ? `, ${a.test.lab}` : ""}{a.test.sampleType ? `, sample ${a.test.sampleType}` : ""}
+            {a.test.transcript && <VoiceVerdict t={a.test} files={r.files} />}
             {a.test.note && <div className="tiny" style={{ color: "#8A5A00" }}>{a.test.note}</div>}
             {a.test.checks?.map((c: any) => <div key={c.text} className="tiny" style={{ color: c.ok ? "var(--fair)" : "var(--unfair)" }}>{c.text}</div>)}</div>}
-          {(a.tests ?? []).filter((t: any) => t.id !== a.test?.id).map((t: any) => <div key={t.id} className="tiny muted">Other check, not used for the bill: {(Number(t.purityBp) / 100).toFixed(2)}% by {t.method === "self" ? `shop check (${t.technique})` : t.method === "simulated" ? `SIMULATED ${t.measuredBy} reading` : t.measuredBy}{t.lab ? `, ${t.lab}` : ""}</div>)}
+          {(a.tests ?? []).filter((t: any) => t.id !== a.test?.id).map((t: any) => <div key={t.id} className="tiny muted">Other check, not used for the bill: {(Number(t.purityBp) / 100).toFixed(2)}% by {howTested(t)}{t.lab ? `, ${t.lab}` : ""}{t.transcript ? ` (voice verdict: "${t.transcript}")` : ""}</div>)}
           {a.test?.afterCheck && <div className="small">Weighed again after the lab: {a.test.afterCheck.grams} g ({a.test.afterCheck.diffMg} g difference){a.test.afterCheck.ok ? "" : ": did not match"}</div>}
           {a.afterCheck && <div className="small">Weighed again after the lab: {a.afterCheck.grams} g ({a.afterCheck.diffMg} g difference){a.afterCheck.ok ? "" : ": did not match"}</div>}
         </div>)}

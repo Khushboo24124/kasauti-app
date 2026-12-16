@@ -56,23 +56,22 @@ with sync_playwright() as p:
     url = pg.url; pg.click("nav >> text=Today"); pg.wait_for_timeout(600); pg.goto(url); pg.wait_for_timeout(1500)
     assert title(pg) == "Check gold purity", "came back to a different step: " + title(pg)
     step(pg, "w05-choose")
-    # piece 1: shop check, then lab; choose the lab result
+    # piece 1: shop check by voice verdict, then a lab report; jeweller picks the shop check
     pg.get_by_role("button", name=re.compile("^Shop check")).first.click(); pg.wait_for_timeout(400)
-    pg.get_by_role("button", name="Pick an audio file").first.set_input_files if False else None
-    pg.evaluate("""async () => { const b = new Blob(['SIMULATED voice'], {type: 'audio/webm'}); const r = new FileReader(); }""")
+    demo(pg, "voice verdict", 0); pg.wait_for_timeout(600)
+    t = pg.inner_text("body"); assert "Purity from your voice: 91.60%" in t and "SIMULATED" in t, "voice verdict not shown"
     step(pg, "w06-selfcheck")
-    pg.get_by_role("button", name="Cancel").first.click(); pg.wait_for_timeout(300)
+    pg.get_by_role("button", name="Save this verdict").click(); pg.wait_for_timeout(900)
+    pg.get_by_role("button", name=re.compile("^Check again another way")).first.click(); pg.wait_for_timeout(300)
     pg.get_by_role("button", name=re.compile("^Lab report")).first.click(); pg.wait_for_timeout(300)
     demo(pg, "lab report", 0); step(pg, "w07-lab")
-    pg.get_by_role("button", name=re.compile("^Check again another way")).first.click(); pg.wait_for_timeout(300)
-    pg.get_by_role("button", name=re.compile("^Machine in the shop")).first.click(); pg.wait_for_timeout(300)
-    demo(pg, "machine reading", 0); demo(pg, "machine video", 0)
-    pg.get_by_role("button", name="Done").first.click(); pg.wait_for_timeout(300)
     assert pg.locator(".badge", has_text="Used for the bill").count() == 1 and pg.get_by_role("button", name="Use this one").count() == 1, "two tests: one used"
     pg.get_by_role("button", name="Use this one").first.click(); pg.wait_for_timeout(900)
-    # piece 2: lab report
-    pg.get_by_role("button", name=re.compile("^Lab report")).last.click(); pg.wait_for_timeout(300)
-    demo(pg, "lab report", 0)
+    assert "voice verdict" in pg.inner_text("body")
+    # piece 2 (hallmarked): hallmark record from its BIS CARE result
+    pg.get_by_role("button", name=re.compile("^Hallmark record")).last.click(); pg.wait_for_timeout(300)
+    pg.get_by_role("button", name="Use the hallmark purity").click(); pg.wait_for_timeout(900)
+    assert "hallmark record, HUID 3718G7" in pg.inner_text("body"), "hallmark test not shown"
     step(pg, "w08-tests"); nxt(pg)
     assert title(pg) == "Customer accepts the result"
     otp(pg, "Send OTP to accept the result"); nxt(pg)
@@ -86,5 +85,6 @@ with sync_playwright() as p:
     pg.locator("img[alt='Receipt']").screenshot(path=f"{S}w12-receipt.png")
     with pg.expect_popup() as pop: pg.get_by_role("link", name="Open report").click()
     rp = pop.value; rp.wait_for_timeout(1800); rp.screenshot(path=f"{S}w11-public.png", full_page=True)
-    t = rp.inner_text("body"); assert "unchanged since the final OTP" in t and "Other check, not used for the bill" in t and "allowed a change to old bill" in t, "report incomplete"
+    t = rp.inner_text("body"); assert "Jeweller's voice verdict" in t and rp.locator("audio").count() >= 1, "voice verdict not on the customer's report"
+    assert "unchanged since the final OTP" in t and "Other check, not used for the bill" in t and "allowed a change to old bill" in t, "report incomplete"
 print("page errors:", errs or "none")

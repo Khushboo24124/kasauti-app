@@ -43,3 +43,25 @@ export async function demoMatPhoto(mat: { qrs: Record<string, string>; id: strin
   x.fillStyle = "#8A0000"; x.font = `bold ${5 * px}px sans-serif`; x.fillText(`SIMULATED demo photo ${++demoN}`, 40 * px, 235 * px);
   return c.toDataURL("image/jpeg", 0.92);
 }
+
+/** Any recording (webm, ogg, mp4, m4a...) -> 16 kHz mono 16-bit WAV, which Gemini can always listen to.
+ *  At most 60 seconds are kept. Falls back to the original if the browser cannot decode it. */
+export async function toWav(blob: Blob): Promise<Blob> {
+  try {
+    const AC: any = (window as any).AudioContext || (window as any).webkitAudioContext;
+    const ctx = new AC();
+    const decoded: AudioBuffer = await ctx.decodeAudioData(await blob.arrayBuffer());
+    ctx.close?.();
+    const rate = 16000, secs = Math.min(decoded.duration, 60);
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(secs * rate)), rate);
+    const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+    const pcm = (await off.startRendering()).getChannelData(0);
+    const out = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, "RIFF"); out.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVE"); w(12, "fmt ");
+    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true); out.setUint32(24, rate, true);
+    out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); w(36, "data"); out.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+    return new Blob([out.buffer], { type: "audio/wav" });
+  } catch { return blob; }
+}

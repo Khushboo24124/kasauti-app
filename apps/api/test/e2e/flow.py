@@ -87,27 +87,35 @@ s, o = call(f"/shop/deals/{D}/otp", {"purpose": "otp1"}); ok(bool(o.get("copilot
 expect(call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]}), 200, "consent to test given")
 expect(call(f"/shop/deals/{D}/articles", {"kind": "coin"}), 409, "no new pieces after consent")
 # piece 1: shop check first, then a RAWA lab report (needs the melt consent); jeweller chooses which result to use
-expect(call(f"/shop/deals/{D}/self-test", {"articleId": A1, "purityBp": "9160", "technique": "touchstone"}), 400, "shop check needs the voice note", "voice note")
-ev(A1, "voice", url=clip("audio/webm"), sim=False)
-d = expect(call(f"/shop/deals/{D}/self-test", {"articleId": A1, "purityBp": "9160", "technique": "touchstone"}), 200, "shop check recorded with the voice note only (no photos)")
+expect(call(f"/shop/deals/{D}/self-test", {"articleId": A1, "technique": "touchstone"}), 400, "shop check needs the voice verdict", "voice verdict")
+d = expect(ev(A1, "voice", url=clip("audio/wav")), 200, "voice verdict heard (SIMULATED)")
+v = d["data"]["articles"][0]["voiceVerdict"]; ok(v["purityBp"] == "9160" and "22 carat" in v["transcript"] and v["source"] == "SIMULATED", "purity taken from the voice, not typed", v)
+d = expect(call(f"/shop/deals/{D}/self-test", {"articleId": A1, "purityBp": "9990", "technique": "touchstone"}), 200, "shop check recorded from the voice verdict")
+t1 = d["data"]["articles"][0]["test"]; ok(t1["purityBp"] == "9160" and t1["voiceFileId"] and t1["method"] == "simulated" and t1["measuredBy"] == "self", "typed purity ignored; the voice decides; simulated voice stays SIMULATED", t1)
 expect(ev(A1, "report", method="lab", simulatedSample="RAWA"), 409, "melted-sample report refused without melt consent", "consent to melt")
 s, o = call(f"/shop/deals/{D}/otp", {"purpose": "melt", "articleIds": [A1]}); ok(s == 200, "melt OTP sent")
 expect(call(f"/deals/{D}/copilot", {"k": d["copilotKey"], "action": "approve"}, auth=False), 200, "co-pilot approves melt")
 d = expect(ev(A1, "report", method="lab", simulatedSample="RAWA"), 200, "lab report read")
 a1 = d["data"]["articles"][0]; ok(len(a1["tests"]) == 2 and a1["test"]["method"] == "simulated", "two tests kept, newest used")
 t = a1["test"]; ok(t["melted"] and all(c["ok"] for c in t["checks"]), "report checks pass", t["checks"])
-selfid = [x for x in a1["tests"] if x["method"] == "self"][0]["id"]
+selfid = [x for x in a1["tests"] if x["measuredBy"] == "self"][0]["id"]
 d = expect(call(f"/shop/deals/{D}/choose-test", {"articleId": A1, "testId": selfid}), 200, "jeweller chooses the shop check")
 ok(d["data"]["articles"][0]["test"]["id"] == selfid, "chosen test used")
-labid = [x for x in d["data"]["articles"][0]["tests"] if x["method"] != "self"][0]["id"]
+labid = [x for x in d["data"]["articles"][0]["tests"] if x["measuredBy"] != "self"][0]["id"]
 call(f"/shop/deals/{D}/choose-test", {"articleId": A1, "testId": labid})
 # piece 2: self test; removing its voice note reopens it
-d = expect(ev(A2, "voice", url=clip("audio/webm"), sim=False), 200, "voice note")
-expect(call(f"/shop/deals/{D}/self-test", {"articleId": A2, "purityBp": "9160", "technique": "melt"}), 409, "self test by melting needs melt consent")
-d = expect(call(f"/shop/deals/{D}/self-test", {"articleId": A2, "purityBp": "9160", "technique": "touchstone"}), 200, "self test recorded")
+# piece 2 is hallmarked: the hallmark record can be the purity source
+d = expect(call(f"/shop/deals/{D}/hallmark-test", {"articleId": A2}), 200, "hallmark record used as a purity source")
+h = d["data"]["articles"][1]["test"]; ok(h["measuredBy"] == "hallmark" and h["purityBp"] == "7500" and h["method"] == "simulated" and h["huid"] == "3718G7", "hallmark purity from BIS CARE (SIMULATED reading stays labelled)", h)
+ok(any(not c["ok"] and "differs" in c["text"] for c in h["checks"]), "weight checked against the hallmark record", h["checks"])
+expect(call(f"/shop/deals/{D}/hallmark-test", {"articleId": A2}), 409, "hallmark record not added twice", "already")
+d = expect(ev(A2, "voice", url=clip("audio/wav")), 200, "voice verdict")
+expect(call(f"/shop/deals/{D}/self-test", {"articleId": A2, "technique": "melt"}), 409, "self test by melting needs melt consent")
+d = expect(call(f"/shop/deals/{D}/self-test", {"articleId": A2, "technique": "touchstone"}), 200, "self test recorded")
 voice = [f for f in d["files"] if f["kind"] == "voice" and f["meta"]["articleId"] == A2][0]["id"]
-d = call(f"/shop/deals/{D}/files/{voice}/remove", {})[1]; ok(not d["checklist"]["resultReady"], "removing the voice note reopens the test")
-ev(A2, "voice", url=clip("audio/webm"), sim=False)
+d = call(f"/shop/deals/{D}/files/{voice}/remove", {})[1]
+ok(not any(t.get("voiceFileId") == voice for t in d["data"]["articles"][1]["tests"]) and "voiceVerdict" not in d["data"]["articles"][1], "removing the voice note removes its verdict and that test")
+ev(A2, "voice", url=clip("audio/wav")); expect(call(f"/shop/deals/{D}/self-test", {"articleId": A2, "technique": "touchstone"}), 200, "self test recorded again from the new voice note")
 expect(call(f"/shop/deals/{D}/otp", {"purpose": "otp2"}), 409, "final OTP refused before the result is accepted", "checklist")
 s, o = call(f"/shop/deals/{D}/otp", {"purpose": "result"}); ok(s == 200, "result OTP sent")
 expect(call(f"/shop/deals/{D}/verify", {"otp": o["demoOtp"]}), 200, "customer accepted the result")

@@ -88,7 +88,8 @@ Anything not possible is left unticked with the reason.
 - [x] Leaving a deal and coming back opens the step you were on
 - [x] Locked step shows everything saved; an Edit button sends the customer an OTP, and only after it is entered can anything be changed or removed
 - [x] Photo buttons open the camera inside the app (phone or laptop); "From gallery" picks a saved photo
-- [x] Shop check: voice note only, no photos
+- [x] Purity sources (each labelled on the record, receipt and report): lab report (photo read automatically), karat machine (photo + video), BIS hallmark record (purity from the BIS CARE result, weight checked against it), shop check by the jeweller's spoken verdict
+- [x] Shop check: the jeweller records a voice note saying the purity; it is read from the voice (never typed); the saved result must be what was said; the recording is part of the record and the customer hears it on their report link; removing the voice note removes that result
 - [x] Receipt as an image: on a phone it opens the Share menu (pick WhatsApp); on a laptop it downloads and WhatsApp Web opens. SIMULATED readings printed in a yellow band. Customers can save it from their record too
 
 - [x] Rate settings show today's IBJA benchmark per karat (24K, 22K, 18K, 14K) and how far each selling rate is above or below it, in % and ₹/g. Read from a public IBJA rate page at most every 6 hours, checked for sense, kept with its date; if it cannot be read, no comparison is shown. For comparison only

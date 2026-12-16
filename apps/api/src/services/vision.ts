@@ -38,6 +38,12 @@ export const READERS: Record<string, { prompt: string; schema: Schema }> = {
   },
 };
 
+// The jeweller's spoken verdict after a shop check (touchstone, acid or melting), in any Indian language.
+READERS.voice = {
+  prompt: "This is a jeweller's voice note, in Hindi, English or another Indian language, giving their verdict on a piece of gold jewellery they have just tested in the shop. Write down exactly what they said (transcript, in the language spoken). Give the purity they state: purityPct as a percentage if they say one (for example 91.6), and karat as a number if they say a karat (for example 22 for '22 carat' or 'baais carat'). Give the test method if they say it: touchstone (kasauti), acid, or melt (melting, gala ke). If no purity or karat is stated, return null for both. Never guess a purity that was not said.",
+  schema: { type: "OBJECT", properties: { transcript: { type: "STRING" }, purityPct: { type: "NUMBER", nullable: true }, karat: { type: "NUMBER", nullable: true }, technique: { type: "STRING", nullable: true } }, required: ["transcript"] } as any,
+};
+
 export async function readPhoto(env: Env, kind: keyof typeof READERS, mime: string, base64: string): Promise<Record<string, any>> {
   if (!env.GEMINI_API_KEY) throw new HttpError(503, "photo reading is not set up yet (GEMINI_API_KEY missing)");
   const reader = READERS[kind];
@@ -46,10 +52,11 @@ export async function readPhoto(env: Env, kind: keyof typeof READERS, mime: stri
     generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: reader.schema, ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
   }), 30000);
   if (!r) throw new HttpError(502, "the photo reader is taking too long; try again");
+  const what = kind === "voice" ? "voice note" : "photo";
   if (r.status === 429) throw new HttpError(503, "the photo reader has used up today's free Gemini allowance; it resets at 1:30 pm. To avoid this, turn on billing for the Gemini key");
   if (r.status === 503) throw new HttpError(503, "the photo reader is busy right now; try again in a minute");
   if (!r.ok) throw new HttpError(502, `photo reader error (${r.status}); retake the photo or try again`);
   const j: any = await r.json();
   const text = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
-  try { return JSON.parse(text); } catch { throw new HttpError(422, "could not read the photo clearly; retake it straight on, in good light"); }
+  try { return JSON.parse(text); } catch { throw new HttpError(422, what === "voice note" ? "could not understand the voice note; record it again, clearly" : "could not read the photo clearly; retake it straight on, in good light"); }
 }

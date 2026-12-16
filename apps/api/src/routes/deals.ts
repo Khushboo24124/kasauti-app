@@ -36,7 +36,12 @@ export const SIM: Record<string, any> = {
   bis: { huid: "3718G7", articleType: "ring", purity: "18K750", grossWeightG: 3.57, hallmarkDate: "2026-12-01", ahc: "Sri Sai Hallmarking", jewellerReg: "5890185128" },
   report: { lab: "Demo Testing Centre", address: "Upper Bazar, Ranchi", reportNo: "DEMO-0001", date: null, time: "12:00", sampleType: "ORNAMENT", sampleWeightG: 10.04, purityPct: 83.4, karat: 20.02, fineG: 8.373, elements: [{ name: "Silver", pct: 9.1 }, { name: "Copper", pct: 7.5 }] },
   after: { grams: 10.235 }, release_weight: { grams: 10.236 },
+  voice: { transcript: "SIMULATED voice note: kasauti par ghisa, 22 carat, 91.6 percent", purityPct: 91.6, karat: 22, technique: "touchstone" },
 };
+
+/** "22K916" / "18K750" (BIS CARE) -> basis points, or null. */
+export const hallmarkBp = (p: unknown) => { const m = /(\d{3})\s*$/.exec(String(p ?? "").replace(/[^0-9K]/gi, "")); const v = m ? Number(m[1]) : 0; return v >= 375 && v <= 999 ? String(v * 10) : null; };
+const KARAT_BP: Record<number, string> = { 24: "9990", 22: "9160", 20: "8330", 18: "7500", 14: "5850", 9: "3750" };
 
 const docsMandatory = () => false;                   // ID (Aadhaar / PAN): optional in the prototype (team decision); without it the age is not checked
 const billMandatory = (mode: string) => mode === "pledge"; // old bill: optional for sale and exchange; loan still to be decided, kept required
@@ -123,7 +128,7 @@ export function checklist(row: any, data: any, cu: any, files: F[]) {
   const result: [string, boolean][] = [["Customer agreed to testing (OTP)", !!data.otp1At]];
   for (const a of arts) {
     const n = countsOf(files, a.id), L = articleLabel(data, a), t = a.test;
-    const testDone = !!t && (t.method === "self" ? n.voice > 0 : t.measuredBy === "machine" && t.method !== "simulated" ? n.machineVideo > 0 : true);
+    const testDone = !!t && (t.method === "self" || t.measuredBy === "self" ? n.voice > 0 : t.measuredBy === "machine" && t.method !== "simulated" ? n.machineVideo > 0 : true);
     result.push([`${L}: purity checked, result chosen for the bill`, testDone]);
     if (t?.sentOut) result.push([`${L}: back from the lab, weight matches`, t.afterCheck?.ok === true]);
   }
@@ -371,7 +376,7 @@ deals.post("/:id/evidence", async c => {
   const simulate = b.simulate === true;
   if (simulate && !shop.is_demo) throw new HttpError(403, "simulated readings are only allowed in the demo shop");
   if (AFTER_TEST_CONSENT.includes(kind) && !data.otp1At) throw new HttpError(409, "the purity check starts only after the customer agrees to testing (OTP)");
-  assertUnlocked(data, stepOf(kind));
+  if (!(kind === "bis" && !a.huid && data.otp1At && !(data.locked ?? []).includes("test") && !data.resultAt)) assertUnlocked(data, stepOf(kind));
   if (["report", "after", "test_photo", "voice", "machine_video"].includes(kind) && !a.weight?.grossMg) throw new HttpError(409, `${L}: weigh it on the scale photo before the purity test`);
   if (data.otp2At && !["melt", "release_weight", "release_photo"].includes(kind)) throw new HttpError(409, "the deal is already approved");
   if (kind === "melt") {
@@ -380,6 +385,7 @@ deals.post("/:id/evidence", async c => {
   }
   const markSim = () => { if (simulate) data.simulated = [...new Set([...(data.simulated ?? []), kind])]; };
   const read = async (reader: string, file: { mime: string; base64: string }) => simulate ? structuredClone(SIM[kind]) : readPhoto(c.env, reader as any, file.mime, file.base64);
+  const srcVoice = simulate ? "SIMULATED" : "heard from the voice note";
   const src = simulate ? "SIMULATED" : "read from photo";
   const meta: any = { simulated: simulate, articleId: a.id };
   const limit = async () => {
@@ -468,6 +474,15 @@ deals.post("/:id/evidence", async c => {
         t.afterCheck = { grams: Number(r.grams).toFixed(3), diffMg: fmtMg(d), ok: d <= SAME_PIECE_TOL_MG, source: src, fileId: file.id };
         if (a.test?.id === t.id) a.test = t;
         markSim();
+      } else if (kind === "voice") {
+        // the shop check's verdict: purity is taken only from what the jeweller says, never typed
+        const r: any = file.mime.startsWith("audio/") ? await read("voice", file) : null;
+        const pct = Number(r?.purityPct), k = Number(r?.karat);
+        const bpv = pct >= 37.5 && pct <= 99.99 ? parseDec(pct.toFixed(2), 2, "purity").toString() : KARAT_BP[Math.round(k)] ?? null;
+        if (!bpv) throw new HttpError(422, `no purity heard in the voice note${r?.transcript ? ` ("${String(r.transcript).slice(0, 120)}")` : ""}; record again and say it clearly, for example "22 carat, 91.6 percent"`);
+        const tq = String(r.technique ?? "").toLowerCase();
+        a.voiceVerdict = { fileId: file.id, purityBp: bpv, karat: Number.isFinite(k) && k > 0 ? k : null, technique: tq.includes("acid") ? "acid" : tq.includes("melt") ? "melt" : tq ? "touchstone" : null, transcript: String(r.transcript ?? "").slice(0, 500), source: srcVoice };
+        markSim();
       } else if (kind === "release_weight") {
         const r: any = await read("weight", file);
         const d = abs(parseMg(Number(r?.grams ?? 0).toFixed(3), "grams") - BigInt(a.weight.grossMg));
@@ -506,6 +521,7 @@ deals.post("/:id/files/:fileId/remove", async c => {
       if (!Object.keys(a.size.mm).length) delete a.size;
     }
     dropTest(a, (t: any) => t.fileId === fid);
+    if (a.voiceVerdict?.fileId === fid) delete a.voiceVerdict;
     for (const t of a.tests ?? []) if (t.afterCheck?.fileId === fid) delete t.afterCheck;
     if (a.releaseCheck?.fileId === fid) delete a.releaseCheck;
   }
@@ -524,15 +540,39 @@ deals.post("/:id/self-test", async c => {
   if (!a.weight?.grossMg) throw new HttpError(409, `${L}: weigh it on the scale photo before the purity test`);
   const files = await filesOf(sql, c.env, "deal", id);
   const n = countsOf(files, a.id);
-  if (!n.voice) throw new HttpError(400, "record the voice note of your judgement");
-  const grade = String(b.purityBp ?? "");
-  if (!(grade in GRADES)) throw new HttpError(400, "choose the karat you judged", "purity");
-  const technique = ["touchstone", "acid", "melt"].includes(b.technique) ? b.technique : "touchstone";
+  const v = a.voiceVerdict;
+  if (!n.voice || !v) throw new HttpError(400, "record your voice verdict first: say the purity you found, for example \"22 carat, 91.6 percent\"");
+  const technique = ["touchstone", "acid", "melt"].includes(b.technique) ? b.technique : v.technique ?? "touchstone";
   if (technique === "melt" && (row.mode === "pledge" || !meltApproved(data, a.id))) throw new HttpError(409, row.mode === "pledge" ? "pledged gold is never melted" : `${L}: melting needs the customer's consent to melt (melt OTP) first`);
   assertUnlocked(data, "test");
-  addTest(data, a, { method: "self", technique, purityBp: grade, source: "jeweller's judgement", note: EVIDENCE.self.note, at: new Date().toISOString() });
+  const sim = String(v.source).startsWith("SIMULATED");
+  addTest(data, a, { method: sim ? "simulated" : "self", measuredBy: "self", technique, purityBp: v.purityBp, voiceFileId: v.fileId, fileId: v.fileId, transcript: v.transcript,
+    source: sim ? "SIMULATED voice verdict" : "jeweller's spoken verdict (voice note saved)", note: EVIDENCE.self.note, at: new Date().toISOString() });
   await save(sql, id, data);
-  await logEvent(sql, shop.id, owner(id), "jeweller", "self-test", `${L}: ${GRADES[grade]} by ${technique}`);
+  await logEvent(sql, shop.id, owner(id), "jeweller", "self-test", `${L}: ${fmtBp(BigInt(v.purityBp))}% by ${technique}, from the voice verdict`);
+  return c.json(await dealView(sql, c.env, shop, id));
+});
+
+// Hallmark record: the purity on the piece's BIS CARE result (HUID) is used for the bill, labelled as hallmark.
+deals.post("/:id/hallmark-test", async c => {
+  const sql = c.get("sql"), shop = c.get("shop"), id = c.req.param("id");
+  const { row, data } = await load(sql, shop.id, id); assertOpen(row);
+  if (!data.otp1At) throw new HttpError(409, "the purity test starts only after the consent to test");
+  const b = await c.req.json().catch(() => ({}));
+  const a = articleOf(data, b.articleId), L = articleLabel(data, a);
+  if (!a.weight?.grossMg) throw new HttpError(409, `${L}: weigh it on the scale photo before the purity test`);
+  if (!a.huid) throw new HttpError(400, `${L}: add the BIS CARE screenshot of its HUID first`);
+  const bpv = hallmarkBp(a.huid.purity);
+  if (!bpv) throw new HttpError(422, `${L}: the purity on the BIS CARE result could not be read (${a.huid.purity ?? "blank"}); upload the screenshot again`);
+  assertUnlocked(data, "test");
+  if ((a.tests ?? []).some((t: any) => t.measuredBy === "hallmark" && t.fileId === a.huid.fileId)) throw new HttpError(409, `${L}: the hallmark record is already added`);
+  const sim = String(a.huid.source).startsWith("SIMULATED");
+  const gw = Number(a.huid.grossWeightG), now = Number(BigInt(a.weight.grossMg)) / 1000;
+  const checks = gw > 0 ? [{ ok: Math.abs(gw - now) <= 0.05, text: Math.abs(gw - now) <= 0.05 ? `Weight matches the hallmark record (${gw} g)` : `Weight differs from the hallmark record: BIS says ${gw} g, the scale ${now.toFixed(3)} g` }] : [];
+  addTest(data, a, { method: sim ? "simulated" : "hallmark", measuredBy: "hallmark", purityBp: bpv, huid: a.huid.huid, hallmarkPurity: a.huid.purity, hallmarkDate: a.huid.hallmarkDate, ahc: a.huid.ahc,
+    checks, fileId: a.huid.fileId, source: sim ? "SIMULATED BIS CARE reading" : a.huid.source, note: EVIDENCE.hallmark.note, at: new Date().toISOString() });
+  await save(sql, id, data);
+  await logEvent(sql, shop.id, owner(id), "jeweller", "hallmark-test", `${L}: ${fmtBp(BigInt(bpv))}% from HUID ${a.huid.huid}${sim ? " (SIMULATED)" : ""}`);
   return c.json(await dealView(sql, c.env, shop, id));
 });
 

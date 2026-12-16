@@ -236,7 +236,7 @@ export function DealDesk({ id }: { id: string }) {
 }
 
 const KIND_NAME: Record<string, string> = { bill: "Old bill", bis: "BIS CARE screenshot", weight: "Scale photo", less: "Stones / dirt weight", photo: "Photo", video: "Video", scale: "Mat photo", view: "Mat photo (height)", report: "Test report", machine_video: "Machine video", test_photo: "Test photo", voice: "Voice note", after: "Weight after the lab", melt: "Melting photo", release_weight: "Weight at release", release_photo: "Photo at release" };
-const testName = (t: any) => t.method === "self" ? `shop check, ${t.technique}` : t.method === "simulated" ? `SIMULATED ${t.measuredBy === "machine" ? "machine" : "lab"} reading` : t.measuredBy === "machine" ? "machine" : `lab${t.lab ? `, ${t.lab}` : ""}`;
+const testName = (t: any) => t.measuredBy === "hallmark" ? `${t.method === "simulated" ? "SIMULATED " : ""}hallmark record, HUID ${t.huid}` : t.measuredBy === "self" && t.method === "simulated" ? `SIMULATED shop check, ${t.technique}` : t.method === "self" ? `shop check, ${t.technique}, voice verdict` : t.method === "simulated" ? `SIMULATED ${t.measuredBy === "machine" ? "machine" : "lab"} reading` : t.measuredBy === "machine" ? "machine" : `lab${t.lab ? `, ${t.lab}` : ""}`;
 
 function Pieces({ d, locked, call, busy, Err }: any) {
   const [kind, setKind] = useState("ring");
@@ -257,19 +257,21 @@ function Pieces({ d, locked, call, busy, Err }: any) {
 // One piece's purity checks: a list of checks done, "use this one for the bill", and one method per page.
 function Purity({ d, a, locked, busy, ev, call, Err, Demo, setData, G }: any) {
   const tests: any[] = a.tests ?? [];
-  const [mode, setMode] = useState<"" | "choose" | "lab" | "machine" | "self">(tests.length ? "" : "choose");
-  const [self, setSelf] = useState({ purityBp: "9160", technique: "touchstone" });
+  const [mode, setMode] = useState<"" | "choose" | "lab" | "machine" | "self" | "hallmark">(tests.length ? "" : "choose");
+  const [self, setSelf] = useState({ technique: "" });
+  const V = a.voiceVerdict;
   const [meltAsk, setMeltAsk] = useState(false);
   const loan = d.mode === "pledge";
   useEffect(() => { if (!tests.length && !locked) setMode("choose"); }, [tests.length, locked]);
   // a new lab result was saved: back to the list of checks
   const [seen, setSeen] = useState(tests.length);
-  useEffect(() => { if (tests.length > seen && mode === "lab") setMode(""); setSeen(tests.length); }, [tests.length]);
+  useEffect(() => { if (tests.length > seen && (mode === "lab" || mode === "hallmark")) setMode(""); setSeen(tests.length); }, [tests.length]);
   const finish = async (p: Promise<boolean>) => { if (await p) setMode(""); };
   return <div className="stack">
     {tests.length > 0 && <div className="stack" style={{ gap: 6 }}>
       {tests.map(t => <div key={t.id} className="row" style={{ justifyContent: "space-between", gap: 8, flexWrap: "wrap", padding: 8, borderRadius: 8, background: a.test?.id === t.id ? "#F3EAD6" : "transparent" }}>
         <div className="small"><b>{(Number(t.purityBp) / 100).toFixed(2)}%</b> · {testName(t)}{t.reportNo ? ` · report ${t.reportNo}` : ""}{t.sampleType ? ` · sample ${t.sampleType}` : ""}
+          {t.transcript && <div className="tiny">Jeweller's voice verdict: "{t.transcript}"</div>}
           {t.note && <div className="tiny" style={{ color: "#8A5A00" }}>{t.note}</div>}
           {t.checks?.map((c: any) => <div key={c.text} className="tiny" style={{ color: c.ok ? "var(--fair)" : "var(--unfair)" }}>{c.text}</div>)}
           {t.afterCheck && <div className="tiny" style={{ color: t.afterCheck.ok ? "var(--fair)" : "var(--unfair)" }}>Back from the lab at {t.afterCheck.grams} g ({t.afterCheck.diffMg} g difference){t.afterCheck.ok ? "" : ": does not match"}</div>}
@@ -284,25 +286,45 @@ function Purity({ d, a, locked, busy, ev, call, Err, Demo, setData, G }: any) {
 
     {!locked && mode === "choose" && <div className="stack">
       <b className="small">How will you check it?</b>
-      <div className="grid3">
-        <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("self")}><b>Shop check</b><span className="small muted">Touchstone or acid in your shop, with your voice note. About ±2%.</span></button>
-        <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("machine")}><b>Machine in the shop</b><span className="small muted">Photo of the machine's result and a short video.</span></button>
-        <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("lab")}><b>Lab report</b><span className="small muted">Photo of the lab's report. Read and checked automatically.</span></button>
+      <div className="grid2">
+        <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("self")}><b>Shop check (your voice verdict)</b><span className="small muted">Touchstone or acid in your shop. Say the purity you found in a voice note; it is filled in from your voice and the recording is saved for you and the customer. About ±2%.</span></button>
+        <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("hallmark")}><b>Hallmark record (HUID / BIS CARE)</b><span className="small muted">For a hallmarked piece: the purity on its BIS CARE result is used, labelled as hallmark.</span></button>
+        <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("lab")}><b>Lab report</b><span className="small muted">Upload a photo of the lab's report; every field is read and checked automatically.</span></button>
+        <button className="card flat stack" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setMode("machine")}><b>Machine in the shop</b><span className="small muted">Photo of the karat meter's result and a short video.</span></button>
       </div>
       {tests.length > 0 && <button className="btn sm ghost" style={{ alignSelf: "flex-start" }} onClick={() => setMode("")}>Cancel</button>}
     </div>}
 
     {!locked && mode === "self" && <div className="stack">
-      <b className="small">Shop check</b>
-      <div className="small">Record a voice note: what you checked and what you found. Voice note {a.counts.voice ? <b style={{ color: "var(--fair)" }}>added</b> : <b>needed</b>}.</div>
-      <VoiceNote disabled={busy} onData={u => ev(a, "voice", u)} />
-      <div className="grid2">
-        <Field label="Your result"><select className="in" value={self.purityBp} onChange={e => setSelf({ ...self, purityBp: e.target.value })}>{GRADES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-        <Field label="How you checked"><select className="in" value={self.technique} onChange={e => setSelf({ ...self, technique: e.target.value })}><option value="touchstone">Touchstone</option><option value="acid">Acid</option>{!loan && <option value="melt">Melting</option>}</select></Field>
+      <b className="small">Shop check: your voice verdict</b>
+      <div className="small">Record a voice note saying how you checked and the purity you found, for example: <i>"Kasauti par check kiya, 22 carat, 91.6 percent."</i> The purity is taken from your voice; nobody types it. The recording is saved and the customer gets it with the report.</div>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <VoiceNote label={V ? "Record again" : "Record voice verdict"} disabled={busy} onData={u => ev(a, "voice", u)} />
+        <Demo art={a} kind="voice" label="Voice verdict" clip="audio/wav" />
       </div>
-      {self.technique === "melt" && !a.meltApproved && <MeltConsent d={d} a={a} setData={setData} ask={meltAsk} setAsk={setMeltAsk} />}
-      <div className="row" style={{ gap: 8 }}><button className="btn" disabled={busy} onClick={() => finish(call("self", "/self-test", { articleId: a.id, ...self }))}>Save my result</button><button className="btn ghost sm" onClick={() => setMode(tests.length ? "" : "choose")}>Cancel</button></div>
+      {V ? <div className="card flat stack" style={{ gap: 4, borderColor: "var(--fair)" }}>
+        <div className="small">Heard: <i>"{V.transcript}"</i>{String(V.source).startsWith("SIMULATED") ? <b style={{ color: "var(--unfair)" }}> (SIMULATED)</b> : ""}</div>
+        <div><b>Purity from your voice: {(Number(V.purityBp) / 100).toFixed(2)}%</b>{V.karat ? <span className="small muted"> ({V.karat} carat)</span> : null}</div>
+        <div className="tiny muted">Wrong? Remove the voice note below and record again.</div>
+      </div> : <div className="tiny muted">No voice verdict yet.</div>}
+      <Field label="How you checked"><select className="in" value={self.technique || V?.technique || "touchstone"} onChange={e => setSelf({ technique: e.target.value })}><option value="touchstone">Touchstone (kasauti)</option><option value="acid">Acid</option>{!loan && <option value="melt">Melting</option>}</select></Field>
+      {(self.technique || V?.technique) === "melt" && !a.meltApproved && <MeltConsent d={d} a={a} setData={setData} ask={meltAsk} setAsk={setMeltAsk} />}
+      <div className="row" style={{ gap: 8 }}><button className="btn" disabled={busy || !V} onClick={() => finish(call("self", "/self-test", { articleId: a.id, technique: self.technique || V?.technique || "touchstone" }))}>Save this verdict</button><button className="btn ghost sm" onClick={() => setMode(tests.length ? "" : "choose")}>Cancel</button></div>
       <G art={a} only={["test_photo", "voice"]} />
+    </div>}
+
+    {!locked && mode === "hallmark" && <div className="stack">
+      <b className="small">Hallmark record (HUID / BIS CARE)</b>
+      {a.huid ? <>
+        <div className="small">HUID <b>{a.huid.huid}</b> · purity on BIS CARE: <b>{a.huid.purity ?? "not read"}</b> · {a.huid.grossWeightG ? `${a.huid.grossWeightG} g` : "weight not given"} · hallmarked {a.huid.hallmarkDate ?? "?"}{String(a.huid.source).startsWith("SIMULATED") ? <b style={{ color: "var(--unfair)" }}> (SIMULATED)</b> : ""}</div>
+        <div className="tiny muted">A hallmark shows the grade when the piece was marked; wear and repairs can lower it.</div>
+        <div className="row" style={{ gap: 8 }}><button className="btn" disabled={busy} onClick={() => finish(call("hallmark", "/hallmark-test", { articleId: a.id }))}>Use the hallmark purity</button><button className="btn ghost sm" onClick={() => setMode(tests.length ? "" : "choose")}>Cancel</button></div>
+      </> : <>
+        <div className="small">Upload the BIS CARE app's result screen for this piece's HUID.</div>
+        <div className="row wrap" style={{ gap: 8 }}><Pick label="BIS CARE screenshot" max={2400} disabled={busy} onData={(u: string) => ev(a, "bis", u)} /><Demo art={a} kind="bis" label="BIS CARE reading" /></div>
+        <button className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={() => setMode(tests.length ? "" : "choose")}>Cancel</button>
+      </>}
+      <Err at="hallmark" />
     </div>}
 
     {!locked && mode === "machine" && <div className="stack">

@@ -14,6 +14,7 @@ import { when } from "../../lib/format";
 import { statusBadge } from "../customers/labels";
 import { Report } from "../report/Report";
 import { LANGS, setLang, useLang, useT, type Lang } from "../../lib/i18n";
+import { toWav } from "../../lib/media";
 
 const WAITS = ["otp1", "result", "melt", "otp2", "release", "unlock"];
 
@@ -324,7 +325,7 @@ function Mic({ disabled, onText, onAudio, onError }: { disabled?: boolean; onTex
       r.ondataavailable = e => parts.push(e.data);
       r.onstop = () => {
         stream.getTracks().forEach(x => x.stop()); setOn(false);
-        const fr = new FileReader(); fr.onload = () => onAudio(String(fr.result)); fr.readAsDataURL(new Blob(parts, { type: r.mimeType || "audio/webm" }));
+        toWav(new Blob(parts, { type: r.mimeType || "audio/webm" })).then(w => { const fr = new FileReader(); fr.onload = () => onAudio(String(fr.result)); fr.readAsDataURL(w); });
       };
       stopRef.current = () => r.stop();
       r.start(); setOn(true);
