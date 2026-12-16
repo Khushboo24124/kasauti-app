@@ -179,6 +179,7 @@ export function DealDesk({ id }: { id: string }) {
 
         {P.key === "report" && <ReportPage d={d} setData={setData} call={call} Err={Err} busy={!!busy} ev={ev} Demo={Demo} G={G} />}
 
+        {busy && busy !== "next" && <div className="small" style={{ color: "#8A5A00" }}>Saving and reading the photo... please wait, this can take up to a minute.</div>}
         <Err at="next" /><Err at="rm" />
         <div className="row" style={{ justifyContent: "space-between", borderTop: "1px solid #EFE6D6", paddingTop: 12 }}>
           <button className="btn ghost" disabled={i === 0} onClick={back}>Back</button>

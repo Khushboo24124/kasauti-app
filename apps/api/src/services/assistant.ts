@@ -21,22 +21,25 @@ export async function askAssistant(env: Env, name: string, records: unknown[], m
   if (!env.GEMINI_API_KEY) throw new HttpError(503, "the assistant is not set up yet");
   const model = env.GEMINI_MODEL || "gemini-3.8-flash";
   const context = `Customer's name: ${name}.\nThe customer's own Kasauti records (newest first; "customerIsLookingAtThis" marks the record open on their screen):\n${JSON.stringify(records)}`;
-  const body = JSON.stringify({
+  // "low" thinking keeps chat answers quick; if the model ever refuses the setting (400), ask without it
+  const bodyOf = (thinking: boolean) => JSON.stringify({
     systemInstruction: { parts: [{ text: `${RULES}\n\n${context}` }] },
     contents: msgs.map(m => ({ role: m.role, parts: [{ text: m.text }] })),
-    generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
+    generationConfig: { temperature: 0.3, maxOutputTokens: 1024, ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
   });
+  let thinking = true;
   // Gemini is sometimes busy (503/429) or slow: try twice, and never keep the customer waiting more than ~50 s
   let r: Response | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST", body, signal: AbortSignal.timeout(25000),
+        method: "POST", body: bodyOf(thinking), signal: AbortSignal.timeout(25000),
         headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       });
     } catch { r = null; }
+    if (r && r.status === 400 && thinking) { thinking = false; continue; }
     if (r && r.status !== 503 && r.status !== 429) break;
-    if (attempt === 0) await new Promise(res => setTimeout(res, 1500));
+    if (attempt < 2) await new Promise(res => setTimeout(res, 1500));
   }
   if (!r) throw new HttpError(504, "the assistant is taking too long right now; please try again in a minute");
   if (r.status === 503 || r.status === 429) throw new HttpError(503, "the assistant is busy right now; please try again in a minute");
