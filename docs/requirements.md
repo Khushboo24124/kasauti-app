@@ -91,6 +91,8 @@ Anything not possible is left unticked with the reason.
 - [x] Shop check: voice note only, no photos
 - [x] Receipt as an image: on a phone it opens the Share menu (pick WhatsApp); on a laptop it downloads and WhatsApp Web opens. SIMULATED readings printed in a yellow band. Customers can save it from their record too
 
+- [x] Rate settings show today's IBJA benchmark per karat (24K, 22K, 18K, 14K) and how far each selling rate is above or below it, in % and ₹/g. Read from a public IBJA rate page at most every 6 hours, checked for sense, kept with its date; if it cannot be read, no comparison is shown. For comparison only
+
 ## Kasauti measuring mat (A4)
 - [x] Printable A4 mat: a signed QR in each corner, ruler along the bottom and left side (horizontal and vertical), 10 cm test line
 - [x] Printed at exact size; the jeweller checks the 10 cm line with a ruler before the mat is accepted

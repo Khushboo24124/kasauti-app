@@ -8,7 +8,20 @@ import { when } from "../../lib/format";
 import { go } from "../../lib/router";
 
 type KRow = { bp: string; karat: string; buy: string | null; sell: string | null };
-type View = { shop: any; rates: { sell24: string | null; buy24: string | null; setAt: string | null; karats: KRow[]; perKaratSet: boolean }; terms: Record<string, string | number> };
+type Market = { rates: Record<string, string>; label: string; source: string; readAt: string; stale: boolean } | null;
+type View = { shop: any; rates: { sell24: string | null; buy24: string | null; setAt: string | null; karats: KRow[]; perKaratSet: boolean }; terms: Record<string, string | number>; market?: Market };
+
+/** How far the shop's selling rate is from today's IBJA rate for the same karat. */
+function VsMarket({ sell, ibjaPaise }: { sell: string; ibjaPaise?: string }) {
+  if (!ibjaPaise) return <div className="tiny muted">No IBJA rate for this karat</div>;
+  const mine = Number(sell), ibja = Number(ibjaPaise) / 100;
+  if (!(mine > 0)) return null;
+  const pct = (mine - ibja) / ibja * 100, rs = mine - ibja;
+  const same = Math.abs(pct) < 0.05;
+  return <div className="tiny" style={{ color: same ? "var(--fair)" : pct > 0 ? "#8A5A00" : "var(--fair)" }}>
+    {same ? "Same as IBJA" : `${Math.abs(pct).toFixed(2)}% ${pct > 0 ? "above" : "below"} IBJA (₹${Math.abs(rs).toLocaleString("en-IN", { maximumFractionDigits: 2 })}/g)`}
+  </div>;
+}
 
 export function Settings() {
   const { data, err, setData } = useLoad(() => shopApi<View>("/shop/settings"));
@@ -37,13 +50,18 @@ export function Settings() {
         <div className="card stack">
           <h3 style={{ margin: 0 }}>Today's rates for every karat (per gram)</h3>
           <div className="small muted">Old gold is bought at its karat's buying rate; a tested purity between karats uses the nearest karat's rate, scaled to the purity. New jewellery is sold at its karat's selling rate.</div>
-          <table className="tbl"><thead><tr><th>Karat</th><th>Buying rate, old gold (₹)</th><th>Selling rate (₹)</th></tr></thead><tbody>
+          <table className="tbl"><thead><tr><th>Karat</th><th>Buying rate, old gold (₹)</th><th>Selling rate (₹)</th><th>IBJA today (₹)</th></tr></thead><tbody>
             {data?.rates.karats.map(k => <tr key={k.bp}><td><b>{k.karat}</b> <span className="tiny muted">{(Number(k.bp) / 100).toFixed(1)}%</span></td>
               <td><input className="in" aria-label={`${k.karat} buying rate`} inputMode="decimal" value={rates[k.bp]?.buy ?? ""} onChange={e => setRates({ ...rates, [k.bp]: { ...rates[k.bp], buy: e.target.value } })} /></td>
-              <td><input className="in" aria-label={`${k.karat} selling rate`} inputMode="decimal" value={rates[k.bp]?.sell ?? ""} onChange={e => setRates({ ...rates, [k.bp]: { ...rates[k.bp], sell: e.target.value } })} /></td></tr>)}
+              <td><input className="in" aria-label={`${k.karat} selling rate`} inputMode="decimal" value={rates[k.bp]?.sell ?? ""} onChange={e => setRates({ ...rates, [k.bp]: { ...rates[k.bp], sell: e.target.value } })} />
+                {data?.market && <VsMarket sell={rates[k.bp]?.sell ?? ""} ibjaPaise={data.market.rates[k.bp]} />}</td>
+              <td className="small">{data?.market?.rates[k.bp] ? (Number(data.market.rates[k.bp]) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "–"}</td></tr>)}
           </tbody></table>
           {data && !data.rates.perKaratSet && data.rates.sell24 && <div className="tiny" style={{ color: "#8A5A00" }}>Only 24K was set before: the other karats are filled in proportionally as a starting point. Check them and save.</div>}
           {data?.rates.setAt && <div className="tiny muted">Last set {when(data.rates.setAt)}</div>}
+          {data && (data.market
+            ? <div className="tiny muted">IBJA rate: {data.market.label}, per gram, before GST and making. Source: {data.market.source}, read {when(data.market.readAt)}.{data.market.stale ? " Could not read a newer rate just now; this is the last one read." : ""} For comparison only; it does not change your rates.</div>
+            : <div className="tiny" style={{ color: "#8A5A00" }}>Today's IBJA rate could not be read right now, so there is no comparison. Your rates are not affected.</div>)}
           <Msg part="rates" />
           <button className="btn" onClick={() => save("rates", { karats: rates })}>Save rates</button>
         </div>

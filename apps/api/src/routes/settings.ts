@@ -4,6 +4,7 @@ import type { AppEnv, Shop } from "../env";
 import { HttpError, text } from "../lib/http";
 import { bp, paise, fmtBp, fmtPaise, parseDec } from "../domain/units";
 import { GRADES, KARATS, tableFrom24, type KaratRates } from "../domain/gold";
+import { marketRates } from "../services/market";
 
 /** The shop's karat table; a shop that only set 24K rates gets them scaled as a starting point. */
 export const karatTable = (s: Shop): KaratRates | null => s.karat_rates ?? (s.buy_rate24_paise != null && s.sell_rate24_paise != null ? tableFrom24(BigInt(s.buy_rate24_paise), BigInt(s.sell_rate24_paise)) : null);
@@ -24,7 +25,9 @@ const view = (s: Shop) => ({
   },
 });
 
-settings.get("/", c => c.json(view(c.get("shop"))));
+// with today's IBJA rates, so the jeweller sees how far their own rates are from the market
+const full = async (sql: any, s: Shop) => ({ ...view(s), market: await marketRates(sql).catch(() => null) });
+settings.get("/", async c => c.json(await full(c.get("sql"), c.get("shop"))));
 
 // A buying and a selling rate for every karat, per gram.
 settings.put("/rates", async c => {
@@ -42,7 +45,7 @@ settings.put("/rates", async c => {
   }
   const [s] = await c.get("sql")`update shops set karat_rates = ${c.get("sql").json(table)}, sell_rate24_paise = ${table["9990"].sell}, buy_rate24_paise = ${table["9990"].buy}, rate_set_at = now()
     where id = ${c.get("shop").id} returning *`;
-  return c.json(view(s as Shop));
+  return c.json(await full(c.get("sql"), s as Shop));
 });
 
 settings.put("/terms", async c => {
@@ -59,7 +62,7 @@ settings.put("/terms", async c => {
     update shops set melt_loss_mg_per_g = ${t.melt}, refining_bp = ${t.refining}, margin_bp = ${t.margin},
       making_bp = ${t.making}, ltv_bp = ${t.ltv}, interest_bp_month = ${t.interest}
     where id = ${c.get("shop").id} returning *`;
-  return c.json(view(s as Shop));
+  return c.json(await full(c.get("sql"), s as Shop));
 });
 
 settings.put("/profile", async c => {
@@ -67,5 +70,5 @@ settings.put("/profile", async c => {
   const name = text(b.name, 80), city = text(b.city, 60);
   if (!name) throw new HttpError(400, "shop name is required", "name");
   const [s] = await c.get("sql")`update shops set name = ${name}, city = ${city || c.get("shop").city}, bis_reg = ${text(b.bisReg, 40) || null} where id = ${c.get("shop").id} returning *`;
-  return c.json(view(s as Shop));
+  return c.json(await full(c.get("sql"), s as Shop));
 });

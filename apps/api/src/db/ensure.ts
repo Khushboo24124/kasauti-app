@@ -1,6 +1,6 @@
 // Brings the live database up to date by itself, so no one has to run SQL in Supabase by hand.
-// Once per Worker instance, it checks whether the customer-app tables (migration 0004) exist; if not,
-// it runs that migration. Every statement is safe to run again, and a lock keeps two instances from
+// Once per Worker instance, it checks whether migrations 0004 (customer app) and 0005 (market rates) are in;
+// any that is missing is run. Every statement is safe to run again, and a lock keeps two instances from
 // running it at the same time. Existing data is kept.
 import type { Sql } from "./client";
 
@@ -68,18 +68,28 @@ alter table concerns enable row level security;
 alter table record_seen enable row level security;
 `;
 
+// copy of supabase/migrations/0005_market_rates.sql
+const M0005 = `
+-- Today's IBJA benchmark rates for every karat, read from a public page, to show jewellers how far their own
+-- rates are from the market. Kept with the date IBJA gave them and when Kasauti read them.
+alter table ref_rates add column if not exists karats jsonb;      -- {"9990": "1289450", ...} paise per gram
+alter table ref_rates add column if not exists rate_label text;   -- e.g. "14 December 2026, closing (PM)"
+`;
+
 let ready: Promise<void> | null = null;
 
 export function ensureSchema(sql: Sql): Promise<void> {
   ready ??= (async () => {
     const [r] = await sql`select to_regclass('public.concerns') is not null and to_regclass('public.record_seen') is not null
-      and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'shops' and column_name = 'qr_code') as ok`;
-    if (r.ok) return;
+      and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'shops' and column_name = 'qr_code') as m4,
+      exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'ref_rates' and column_name = 'karats') as m5`;
+    if (r.m4 && r.m5) return;
     await sql.begin(async tx => {
       await tx`select pg_advisory_xact_lock(40040)`;
-      await tx.unsafe(M0004);
+      if (!r.m4) await tx.unsafe(M0004);
+      if (!r.m5) await tx.unsafe(M0005);
     });
-    console.log("database updated: migration 0004 (customer app)");
+    console.log("database updated:", [!r.m4 && "0004 (customer app)", !r.m5 && "0005 (market rates)"].filter(Boolean).join(", "));
   })().catch(e => { ready = null; throw e; });  // try again on the next request
   return ready;
 }
